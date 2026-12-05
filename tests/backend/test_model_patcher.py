@@ -234,3 +234,30 @@ def test_ti_skips_unused_initialization_and_releases_lock_across_yield(tokenizer
         torch.testing.assert_close(
             model.get_input_embeddings().weight[: len(tokenizer)], original_weights[: len(tokenizer)], rtol=0, atol=0
         )
+
+
+def test_multi_vector_ti_keeps_long_prompt_tokens_for_compel_chunking(tokenizer, text_encoder):
+    from compel import Compel
+
+    ti = TextualInversionModelRaw()
+    ti.embedding = torch.zeros(10, 8)
+    words = "a b c d e a b c"
+    content_limit = tokenizer.model_max_length - 2  # 14; expanded prompt below is 18 tokens
+
+    with ModelPatcher.apply_ti(tokenizer, text_encoder, [("multi", ti)]) as (ti_tokenizer, ti_manager):
+        compel = Compel(
+            tokenizer=ti_tokenizer,
+            text_encoder=text_encoder,
+            textual_inversion_manager=ti_manager,
+            truncate_long_prompts=False,
+        )
+        provider = compel.conditioning_provider
+        (token_ids,) = provider.get_token_ids([f"<multi> {words}"], include_start_and_end_markers=False)
+        (truncated_ids,) = provider.get_token_ids(
+            [f"<multi> {words}"], include_start_and_end_markers=False, truncation_override=True
+        )
+
+    first_ti_id = ti_tokenizer.convert_tokens_to_ids("<multi>")
+    word_ids = tokenizer(words, add_special_tokens=False)["input_ids"]
+    assert token_ids == list(range(first_ti_id, first_ti_id + 10)) + word_ids
+    assert len(truncated_ids) == content_limit

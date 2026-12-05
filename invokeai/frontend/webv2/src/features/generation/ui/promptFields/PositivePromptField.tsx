@@ -235,6 +235,10 @@ export const PositivePromptField = ({
     },
     [flushDraftValue, onFlattenPromptTemplate, writePrompt]
   );
+  const mergePromptTemplate = useCallback(
+    () => flattenPromptTemplate(effectivePositivePrompt),
+    [effectivePositivePrompt, flattenPromptTemplate]
+  );
   const expansion = useDynamicPrompts(effectivePositivePrompt, dynamicPrompts);
 
   const templateState = useMemo(
@@ -243,12 +247,14 @@ export const PositivePromptField = ({
       isViewMode: isViewingMerged,
       onApply: onApplyPromptTemplate,
       onFlatten: flattenPromptTemplate,
+      onMerge: mergePromptTemplate,
       onViewModeChange: onTemplateViewModeChange,
       takesPendingDraft: takesPendingTemplateDraft,
     }),
     [
       flattenPromptTemplate,
       isViewingMerged,
+      mergePromptTemplate,
       onApplyPromptTemplate,
       onTemplateViewModeChange,
       promptTemplate,
@@ -316,7 +322,6 @@ export const PositivePromptField = ({
     [draftValue, isViewingMerged, promptTemplate]
   );
 
-  /** Clicking the merged text is the way back to editing, as it is in legacy. */
   const exitViewMode = useCallback(() => onTemplateViewModeChange?.(false), [onTemplateViewModeChange]);
 
   return (
@@ -339,7 +344,8 @@ export const PositivePromptField = ({
           title={isViewingMerged ? t('widgets.generate.promptTemplates.editAuthored') : undefined}
           value={isViewingMerged ? effectivePositivePrompt : draftValue}
           onChange={handlePromptChange}
-          onClick={isViewingMerged ? exitViewMode : handlePromptClick}
+          onClick={handlePromptClick}
+          onExitMergedView={exitViewMode}
           onKeyDown={handlePromptKeyDown}
           onResizeEnd={onResizeEnd}
         />

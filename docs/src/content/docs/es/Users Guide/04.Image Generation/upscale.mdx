@@ -165,7 +165,7 @@ FLUX.1, FLUX.2, Z-Image, Krea-2, Qwen Image y MOSS-Image necesitan tamaños que 
 | FLUX.1 | Euler, Heun, LCM | La parte de **Steps** posterior al inicio: **Balanced** con 30 pasos ejecuta aproximadamente los 8 últimos a partir de 1024 px |
 | FLUX.2 | Solo Euler | Empieza donde lo hace FLUX.1 y luego reparte todos los **Steps** por el resto de la pasada, así que 30 pasos se ejecutan realmente 30 veces |
 | Z-Image | Euler, Heun; LCM solo en Z-Image Turbo | Empieza en el nivel de ruido de FLUX.1; **Balanced** con 30 pasos en un resultado de 2048 px ejecuta los 7 últimos |
-| Anima | Euler, Heun, DPM++ 2M, DPM++ 2M SDE, ER-SDE, LCM | Como Z-Image; los 8 últimos |
+| Anima | Euler, Euler Karras, Euler Exponential, Euler Beta, Euler Ancestral, Heun, DPM++ 2M, DPM++ 2M SDE, ER-SDE, LCM | Como Z-Image; los 8 últimos |
 | Krea-2 | Solo Euler | Como Z-Image; los 7 últimos. Turbo y Raw conservan tus **Steps**: Turbo, destilado para 8 pasos, ejecuta el final de un programa de 30 pasos |
 | Qwen Image | Solo Euler | Como Z-Image; los 9 últimos |
 | MOSS-Image | Solo Euler | Empieza donde lo hace FLUX.1 y luego reparte todos los **Steps** por el resto de la pasada, como FLUX.2 |

@@ -15,6 +15,7 @@ from diffusers import (
 from diffusers.schedulers.scheduling_utils import SchedulerMixin
 
 from invokeai.backend.rectified_flow.er_sde_scheduler import ERSDEScheduler
+from invokeai.backend.rectified_flow.euler_ancestral_scheduler import FlowMatchEulerAncestralScheduler
 
 # Note: FlowMatchLCMScheduler may not be available in all diffusers versions
 try:
@@ -145,10 +146,16 @@ ERNIE_IMAGE_SHIFT = 4.0
 # Fixed shift factor for the Anima rectified-flow noise schedule.
 ANIMA_SHIFT = 3.0
 
-ANIMA_SCHEDULER_NAME_VALUES = Literal["euler", "heun", "dpmpp_2m", "dpmpp_2m_sde", "er_sde", "lcm"]
+ANIMA_SCHEDULER_NAME_VALUES = Literal[
+    "euler", "euler_k", "euler_exp", "euler_beta", "euler_a", "heun", "dpmpp_2m", "dpmpp_2m_sde", "er_sde", "lcm"
+]
 
 ANIMA_SCHEDULER_LABELS: dict[str, str] = {
     "euler": "Euler",
+    "euler_k": "Euler Karras",
+    "euler_exp": "Euler Exponential",
+    "euler_beta": "Euler Beta",
+    "euler_a": "Euler Ancestral",
     "heun": "Heun (2nd order)",
     "dpmpp_2m": "DPM++ 2M",
     "dpmpp_2m_sde": "DPM++ 2M SDE",
@@ -163,6 +170,11 @@ ANIMA_SCHEDULER_LABELS: dict[str, str] = {
 # use shift=1.0; otherwise use shift=ANIMA_SHIFT so the scheduler builds the correct internal schedule.
 ANIMA_SCHEDULER_MAP: dict[str, tuple[Type[SchedulerMixin], dict[str, Any]]] = {
     "euler": (FlowMatchEulerDiscreteScheduler, {"shift": 1.0}),
+    # The spacing options re-space the given sigmas between their first and last nonzero values.
+    "euler_k": (FlowMatchEulerDiscreteScheduler, {"shift": 1.0, "use_karras_sigmas": True}),
+    "euler_exp": (FlowMatchEulerDiscreteScheduler, {"shift": 1.0, "use_exponential_sigmas": True}),
+    "euler_beta": (FlowMatchEulerDiscreteScheduler, {"shift": 1.0, "use_beta_sigmas": True}),
+    "euler_a": (FlowMatchEulerAncestralScheduler, {"shift": 1.0}),
     "heun": (FlowMatchHeunDiscreteScheduler, {"shift": 1.0}),
     "dpmpp_2m": (
         DPMSolverMultistepScheduler,

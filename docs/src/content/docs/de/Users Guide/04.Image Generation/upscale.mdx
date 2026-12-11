@@ -165,7 +165,7 @@ FLUX.1, FLUX.2, Z-Image, Krea-2, Qwen Image und MOSS-Image benötigen Größen, 
 | FLUX.1 | Euler, Heun, LCM | Der Teil von **Steps** nach dem Start: **Balanced** mit 30 Schritten führt ab 1024 px etwa die letzten 8 aus |
 | FLUX.2 | Nur Euler | Beginnt dort, wo FLUX.1 beginnt, und verteilt dann alle **Steps** auf den Rest des Durchgangs, 30 Schritte laufen also tatsächlich 30-mal |
 | Z-Image | Euler, Heun; LCM nur bei Z-Image Turbo | Beginnt auf dem Rauschniveau von FLUX.1; **Balanced** mit 30 Schritten führt bei einem 2048-px-Ergebnis die letzten 7 aus |
-| Anima | Euler, Heun, DPM++ 2M, DPM++ 2M SDE, ER-SDE, LCM | Wie Z-Image; die letzten 8 |
+| Anima | Euler, Euler Karras, Euler Exponential, Euler Beta, Euler Ancestral, Heun, DPM++ 2M, DPM++ 2M SDE, ER-SDE, LCM | Wie Z-Image; die letzten 8 |
 | Krea-2 | Nur Euler | Wie Z-Image; die letzten 7. Turbo und Raw behalten beide Ihre **Steps**: Turbo, destilliert für 8 Schritte, führt das Ende eines 30-Schritt-Zeitplans aus |
 | Qwen Image | Nur Euler | Wie Z-Image; die letzten 9 |
 | MOSS-Image | Nur Euler | Beginnt dort, wo FLUX.1 beginnt, und verteilt dann alle **Steps** auf den Rest des Durchgangs, wie FLUX.2 |

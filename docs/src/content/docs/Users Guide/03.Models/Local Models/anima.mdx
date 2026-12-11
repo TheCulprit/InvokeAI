@@ -142,8 +142,10 @@ Selecting an Anima model applies these defaults:
 A model whose name contains "turbo", such as Anima Turbo, gets **10 steps** at **CFG 1** instead. Anima-3.8B's
 defaults are given [above](#community-finetunes).
 
-The **Scheduler** menu offers Anima's own set: **Euler**, **Heun (2nd order)**, **DPM++ 2M**,
-**DPM++ 2M SDE**, **ER-SDE** and **LCM**.
+The **Scheduler** menu offers Anima's own set: **Euler**, **Euler Karras**, **Euler Exponential**,
+**Euler Beta**, **Euler Ancestral**, **Heun (2nd order)**, **DPM++ 2M**, **DPM++ 2M SDE**, **ER-SDE** and **LCM**.
+The Karras, Exponential and Beta variants re-space Anima's steps between its first and last noise levels; Euler
+Ancestral adds fresh noise on every step, so it never settles on one image as the step count grows.
 
 The **negative prompt** is used only when CFG Scale is above 1; at CFG 1 it is ignored.
 

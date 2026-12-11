@@ -58,6 +58,8 @@ export const zSchedulerField = z.enum([
   'pndm',
   'unipc',
   'euler_k',
+  'euler_exp',
+  'euler_beta',
   'deis_k',
   'dpmpp_2s_k',
   'dpmpp_2m_k',

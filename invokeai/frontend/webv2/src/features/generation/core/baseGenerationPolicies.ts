@@ -186,6 +186,8 @@ export const SCHEDULER_OPTIONS: SchedulerOption[] = [
   { label: 'ER-SDE', value: 'er_sde' },
   { label: 'Euler', value: 'euler' },
   { label: 'Euler Karras', value: 'euler_k' },
+  { label: 'Euler Exponential', value: 'euler_exp' },
+  { label: 'Euler Beta', value: 'euler_beta' },
   { label: 'Euler Ancestral', value: 'euler_a' },
   { label: 'Heun', value: 'heun' },
   { label: 'Heun Karras', value: 'heun_k' },
@@ -215,6 +217,10 @@ export const FLOW_SCHEDULER_OPTIONS_WITHOUT_LCM: SchedulerOption[] = [
 
 export const ANIMA_SCHEDULER_OPTIONS: SchedulerOption[] = [
   { label: 'Euler', value: 'euler' },
+  { label: 'Euler Karras', value: 'euler_k' },
+  { label: 'Euler Exponential', value: 'euler_exp' },
+  { label: 'Euler Beta', value: 'euler_beta' },
+  { label: 'Euler Ancestral', value: 'euler_a' },
   { label: 'Heun (2nd order)', value: 'heun' },
   { label: 'DPM++ 2M', value: 'dpmpp_2m' },
   { label: 'DPM++ 2M SDE', value: 'dpmpp_2m_sde' },

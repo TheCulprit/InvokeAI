@@ -160,6 +160,10 @@ describe('architecture policy, read from the backend capability table', () => {
     expect(getSchedulerOptions(zbase).map((option) => option.value)).toEqual(['euler', 'heun']);
     expect(getSchedulerOptions(anima).map((option) => option.value)).toEqual([
       'euler',
+      'euler_k',
+      'euler_exp',
+      'euler_beta',
+      'euler_a',
       'heun',
       'dpmpp_2m',
       'dpmpp_2m_sde',

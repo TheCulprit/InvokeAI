@@ -165,7 +165,7 @@ FLUX.1, FLUX.2, Z-Image, Krea-2, Qwen Image और MOSS-Image को ऐसे s
 | FLUX.1 | Euler, Heun, LCM | शुरुआत के बाद **Steps** का हिस्सा: 30 steps पर **Balanced**, 1024 px और उससे ऊपर लगभग अंतिम 8 चलाता है |
 | FLUX.2 | केवल Euler | वहीं से शुरू होता है जहाँ FLUX.1, फिर सारे **Steps** को pass के बाकी हिस्से पर फैलाता है, इसलिए 30 steps वास्तव में 30 बार चलते हैं |
 | Z-Image | Euler, Heun; LCM केवल Z-Image Turbo पर | FLUX.1 के noise level पर शुरू होता है; 2048 px परिणाम पर 30 steps पर **Balanced** अंतिम 7 चलाता है |
-| Anima | Euler, Heun, DPM++ 2M, DPM++ 2M SDE, ER-SDE, LCM | Z-Image की तरह; अंतिम 8 |
+| Anima | Euler, Euler Karras, Euler Exponential, Euler Beta, Euler Ancestral, Heun, DPM++ 2M, DPM++ 2M SDE, ER-SDE, LCM | Z-Image की तरह; अंतिम 8 |
 | Krea-2 | केवल Euler | Z-Image की तरह; अंतिम 7। Turbo और Raw दोनों आपके **Steps** रखते हैं: 8 steps के लिए distill किया गया Turbo, 30-step schedule का अंतिम हिस्सा चलाता है |
 | Qwen Image | केवल Euler | Z-Image की तरह; अंतिम 9 |
 | MOSS-Image | केवल Euler | वहीं से शुरू होता है जहाँ FLUX.1, फिर सारे **Steps** को pass के बाकी हिस्से पर फैलाता है, जैसे FLUX.2 करता है |

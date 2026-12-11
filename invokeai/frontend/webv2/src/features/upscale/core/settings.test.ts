@@ -385,7 +385,18 @@ describe('schedulers per architecture', () => {
 
     expect(offered('flux')).toEqual(['euler', 'heun', 'lcm']);
     expect(offered('z-image')).toEqual(['euler', 'heun', 'lcm']);
-    expect(offered('anima')).toEqual(['euler', 'heun', 'dpmpp_2m', 'dpmpp_2m_sde', 'er_sde', 'lcm']);
+    expect(offered('anima')).toEqual([
+      'euler',
+      'euler_k',
+      'euler_exp',
+      'euler_beta',
+      'euler_a',
+      'heun',
+      'dpmpp_2m',
+      'dpmpp_2m_sde',
+      'er_sde',
+      'lcm',
+    ]);
     // `krea2_denoise` and `qwen_image_denoise` have no scheduler input.
     expect(offered('krea-2')).toEqual(['euler']);
     expect(offered('qwen-image')).toEqual(['euler']);

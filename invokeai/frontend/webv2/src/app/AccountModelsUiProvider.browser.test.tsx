@@ -187,7 +187,18 @@ describe('Account Models port on the Launchpad', () => {
       await act(() => schedulerSwitch(host)!.click());
       // Switched on at Anima's own default rather than an SD scheduler it cannot run.
       expect(schedulerInput()?.value).toBe('Euler');
-      expect(await openOptions()).toEqual(['Euler', 'Heun (2nd order)', 'DPM++ 2M', 'DPM++ 2M SDE', 'ER-SDE', 'LCM']);
+      expect(await openOptions()).toEqual([
+        'Euler',
+        'Euler Karras',
+        'Euler Exponential',
+        'Euler Beta',
+        'Euler Ancestral',
+        'Heun (2nd order)',
+        'DPM++ 2M',
+        'DPM++ 2M SDE',
+        'ER-SDE',
+        'LCM',
+      ]);
     });
 
     it('saves ER-SDE chosen for an SDXL model', async () => {

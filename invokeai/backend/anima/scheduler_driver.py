@@ -4,8 +4,8 @@ Encapsulates the per-scheduler API quirks that ``anima_denoise._run_diffusion``
 would otherwise have to know about:
 
 * Schedulers that accept ``set_timesteps(sigmas=...)`` get the pre-shifted
-  Anima schedule passed directly. Heun's doubled layout and LCM's terminal sigma
-  are set through the helpers in ``invokeai.backend.flux.schedulers``.
+  Anima schedule passed directly. Heun's doubled layout and the terminal sigma of
+  LCM and the Euler family are set through the helpers in ``invokeai.backend.flux.schedulers``.
 * Schedulers that don't accept ``sigmas=`` (DPM++) use ``set_begin_index()`` over
   their own internal flow-shifted schedule.
 * SDE-style schedulers receive a seeded ``torch.Generator`` on every step.
@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Iterator
 
 import torch
-from diffusers import FlowMatchHeunDiscreteScheduler
+from diffusers import FlowMatchEulerDiscreteScheduler, FlowMatchHeunDiscreteScheduler
 from diffusers.schedulers.scheduling_utils import SchedulerMixin
 
 from invokeai.backend.flux.schedulers import (
@@ -79,8 +79,9 @@ class AnimaSchedulerDriver:
             # requested terminal sigma.
             set_heun_timesteps_from_sigmas(self.scheduler, sigmas[:-1], sigmas[-1], device)
             self._num_iterations = len(self.scheduler.timesteps)
-        elif scheduler_name == "lcm":
-            # LCM would otherwise build its own linear schedule from 1.0.
+        elif scheduler_name == "lcm" or isinstance(self.scheduler, FlowMatchEulerDiscreteScheduler):
+            # LCM would otherwise build its own linear schedule from 1.0; the Euler family would step a
+            # duplicate terminal sigma, and its Karras/exponential/beta spacing must not see the terminal 0.
             set_timesteps_from_sigmas(self.scheduler, sigmas[:-1], sigmas[-1], device)
             self._num_iterations = len(self.scheduler.timesteps)
         elif accepts_sigmas:

@@ -133,7 +133,10 @@ def _clipped_driver(scheduler_name: str, denoising_start: float, denoising_end: 
     return driver, clipped
 
 
-@pytest.mark.parametrize("scheduler_name", ["er_sde", "lcm"])
+EULER_FAMILY = ["euler_k", "euler_exp", "euler_beta", "euler_a"]
+
+
+@pytest.mark.parametrize("scheduler_name", ["er_sde", "lcm", *EULER_FAMILY])
 @pytest.mark.parametrize(
     ("denoising_start", "denoising_end"),
     [(0.0, 1.0), (0.3, 1.0), (0.5, 1.0), (0.0, 0.8), (0.5, 0.75)],
@@ -206,6 +209,58 @@ def test_driver_lcm_step_noise_follows_the_seed() -> None:
     def run(seed: int) -> torch.Tensor:
         torch.rand(64)  # advance the global RNG like a long-lived server does
         driver, _ = _clipped_driver("lcm", 0.5, 1.0, steps=8, seed=seed)
+        sample = torch.zeros((1, 1, 1, 4, 4))
+        for it in driver.iterations():
+            sample = driver.step(torch.zeros_like(sample), it.sched_timestep, sample)
+        return sample
+
+    assert torch.equal(run(1234), run(1234))
+    assert not torch.equal(run(1), run(2))
+
+
+@pytest.mark.parametrize("scheduler_name", EULER_FAMILY)
+@pytest.mark.parametrize(("denoising_start", "denoising_end"), [(0.0, 1.0), (0.5, 0.75)])
+def test_driver_euler_family_takes_one_step_per_interval_to_the_terminal_sigma(
+    scheduler_name: str, denoising_start: float, denoising_end: float
+) -> None:
+    driver, clipped = _clipped_driver(scheduler_name, denoising_start, denoising_end, steps=20)
+
+    iterations = list(driver.iterations())
+
+    assert len(iterations) == len(clipped) - 1
+    assert iterations[-1].sigma_prev == pytest.approx(clipped[-1], abs=1e-6)
+    sigmas = [it.sigma_curr for it in iterations] + [iterations[-1].sigma_prev]
+    assert all(a > b for a, b in zip(sigmas, sigmas[1:], strict=False)), "the schedule must strictly descend"
+
+
+def test_driver_karras_spacing_crowds_steps_toward_low_noise() -> None:
+    plain = [it.sigma_curr for it in _clipped_driver("dpmpp_2m", 0.0, 1.0, steps=10)[0].iterations()]
+    karras = [it.sigma_curr for it in _clipped_driver("euler_k", 0.0, 1.0, steps=10)[0].iterations()]
+
+    assert karras[0] == pytest.approx(1.0)
+    assert karras[-1] == pytest.approx(_anima_sigmas(10)[-2], abs=1e-6)
+    assert sum(s < 0.5 for s in karras) > sum(s < 0.5 for s in plain)
+
+
+def test_driver_euler_ancestral_lands_on_each_sigma_with_matching_noise() -> None:
+    """With an exact velocity, every ancestral step leaves (1 - sigma) * x0 plus noise of std sigma, drawn from the seed."""
+    driver, _ = _clipped_driver("euler_a", 0.0, 1.0, steps=6, seed=7)
+    x0 = torch.full((1, 1, 1, 256, 256), 0.3)
+    sample = torch.randn(x0.shape, generator=torch.Generator().manual_seed(0))
+
+    for it in driver.iterations():
+        sample = driver.step((sample - x0) / it.sigma_curr, it.sched_timestep, sample)
+        if it.sigma_prev > 0:
+            residual = sample - (1 - it.sigma_prev) * x0
+            assert residual.std().item() == pytest.approx(it.sigma_prev, rel=0.02)
+
+    assert torch.allclose(sample, x0, atol=1e-5)
+
+
+def test_driver_euler_ancestral_noise_follows_the_seed() -> None:
+    def run(seed: int) -> torch.Tensor:
+        torch.rand(64)
+        driver, _ = _clipped_driver("euler_a", 0.5, 0.75, steps=8, seed=seed)
         sample = torch.zeros((1, 1, 1, 4, 4))
         for it in driver.iterations():
             sample = driver.step(torch.zeros_like(sample), it.sched_timestep, sample)

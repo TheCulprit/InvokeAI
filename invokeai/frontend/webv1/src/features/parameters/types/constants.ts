@@ -76,6 +76,8 @@ export const SCHEDULER_OPTIONS: ComboboxOption[] = [
   { value: 'er_sde', label: 'ER-SDE' },
   { value: 'euler', label: 'Euler' },
   { value: 'euler_k', label: 'Euler Karras' },
+  { value: 'euler_exp', label: 'Euler Exponential' },
+  { value: 'euler_beta', label: 'Euler Beta' },
   { value: 'euler_a', label: 'Euler Ancestral' },
   { value: 'heun', label: 'Heun' },
   { value: 'heun_k', label: 'Heun Karras' },

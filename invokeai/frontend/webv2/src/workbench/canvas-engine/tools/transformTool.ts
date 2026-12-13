@@ -121,7 +121,7 @@ export const createTransformTool = (): Tool => {
     }
     const session = ctx.stores.transformSession.get();
     const layer = session ? getDocumentLayer(doc, session.layerId) : undefined;
-    const rect = session && layer ? hittableLayerRect(layer, doc) : null;
+    const rect = session?.contentRect ?? (session && layer ? hittableLayerRect(layer, doc) : null);
     if (!session || !rect) {
       return null;
     }
@@ -306,11 +306,11 @@ export const createTransformTool = (): Tool => {
       if (!selected || !isTransformEligible(selected, doc)) {
         return;
       }
-      const rect = hittableLayerRect(selected, doc);
+      ctx.beginTransformSession?.(selected.id);
+      const rect = ctx.stores.transformSession.get()?.contentRect ?? hittableLayerRect(selected, doc);
       if (!rect) {
         return;
       }
-      ctx.beginTransformSession?.(selected.id);
       gesture = {
         cursor: 'move',
         fromDocument: identityPoint,

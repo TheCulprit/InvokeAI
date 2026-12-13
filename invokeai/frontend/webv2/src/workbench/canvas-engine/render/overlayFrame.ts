@@ -164,7 +164,7 @@ export const createOverlayFrame = (deps: CreateOverlayFrameDeps): OverlayFrame =
     }
     const layer = lookupDocumentLayer(doc, session.layerId);
     // Frame actual local content bounds, including off-origin pixels.
-    const rect = layer ? hittableLayerRect(layer, doc) : null;
+    const rect = session.contentRect ?? (layer ? hittableLayerRect(layer, doc) : null);
     if (!rect) {
       return null;
     }

@@ -152,7 +152,8 @@ const TransformResamplingSettings = ({ engine }: ToolFormProps) => {
       selected.layer,
       document.bbox,
       { ...document.bbox, width: document.width, height: document.height },
-      options.fitMode
+      options.fitMode,
+      session.contentRect
     );
     if (!transform) {
       setError({ layerId: selected.layer.id, message: t('widgets.canvas.structural.notReady') });

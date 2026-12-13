@@ -362,10 +362,11 @@ export const fitLayerTransformToBbox = (
   layer: CanvasLayerContract,
   bbox: Rect,
   documentRect: Rect = bbox,
-  mode: 'contain' | 'cover' | 'fill' = 'contain'
+  mode: 'contain' | 'cover' | 'fill' = 'contain',
+  currentContentRect?: Rect
 ): LayerTransform | null => {
   const doc = { height: documentRect.height, width: documentRect.width } as CanvasDocumentContractV3;
-  const contentRect = getSourceContentRect(layer, doc);
+  const contentRect = currentContentRect ?? getSourceContentRect(layer, doc);
   if (contentRect.width <= 0 || contentRect.height <= 0) {
     return null;
   }

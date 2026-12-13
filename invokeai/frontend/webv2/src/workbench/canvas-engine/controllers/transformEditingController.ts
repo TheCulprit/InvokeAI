@@ -31,7 +31,7 @@ import {
   imageDataOf,
   type SpatialRunner,
 } from '@workbench/canvas-engine/render/exactAdjustments';
-import { hittableLayerRect, hittableLayerSize } from '@workbench/canvas-engine/tools/moveHitTest';
+import { hittableLayerRect } from '@workbench/canvas-engine/tools/moveHitTest';
 import { isTransformEligible } from '@workbench/canvas-engine/tools/transformTool';
 import {
   distortBounds,
@@ -371,12 +371,28 @@ export class TransformEditingController {
     const document = this.deps.getDocument();
     const leaf = lookupDocumentLeaf(document, layerId);
     const layer = leaf?.layer;
-    if (!document || !layer || !this.deps.canEdit() || !isLeafEditable(leaf) || !hittableLayerSize(layer, document)) {
+    if (!document || !layer || !this.deps.canEdit() || !isLeafEditable(leaf)) {
+      return;
+    }
+    const cache = this.deps.getCache(layerId);
+    const livePaint =
+      (layer.type === 'raster' || layer.type === 'control') &&
+      layer.source.type === 'paint' &&
+      cache &&
+      !cache.stale &&
+      cache.hasPublishedPixels;
+    const rect = livePaint ? cache.rect : hittableLayerRect(layer, document);
+    if (!rect || isEmpty(rect)) {
       return;
     }
     this.cancel();
     const start = { ...layer.transform };
-    this.deps.session.set({ layerId, startTransform: start, transform: start });
+    this.deps.session.set({
+      ...(livePaint ? { contentRect: { ...rect } } : {}),
+      layerId,
+      startTransform: start,
+      transform: start,
+    });
     this.deps.setOverride(layerId, start);
     this.deps.invalidate({ layers: [layerId], overlay: true });
   }
@@ -541,7 +557,10 @@ export class TransformEditingController {
       const applied = !this.deps.isGestureActive() && this.deps.setFloatingTransform(flipped);
       return { status: applied ? 'previewed' : 'busy' };
     }
-    const rect = hittableLayerRect(leaf.layer, document);
+    const rect =
+      session?.layerId === layerId
+        ? (session.contentRect ?? hittableLayerRect(leaf.layer, document))
+        : hittableLayerRect(leaf.layer, document);
     if (!rect) {
       return { status: 'empty' };
     }
@@ -627,11 +646,12 @@ export class TransformEditingController {
     }
     const document = this.deps.getDocument();
     const layer = getDocumentLayer(document, session.layerId);
-    const size = document && layer ? hittableLayerSize(layer, document) : null;
+    const rect = session.contentRect ?? (document && layer ? hittableLayerRect(layer, document) : null);
     if (
       !document ||
       !layer ||
-      !size ||
+      !rect ||
+      isEmpty(rect) ||
       (layer.type !== 'vector' && !isRenderableLayer(layer)) ||
       !isLeafEditable(lookupDocumentLeaf(document, session.layerId)) ||
       unchanged(session.transform, session.startTransform)

@@ -42,6 +42,7 @@ export type ToolId =
   | 'move'
   | 'spline'
   | 'transform'
+  | 'distort'
   | 'bbox'
   | 'view'
   | 'colorPicker'

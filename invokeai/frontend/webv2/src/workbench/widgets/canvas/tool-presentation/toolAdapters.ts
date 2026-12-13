@@ -1,5 +1,6 @@
 import type { ToolId } from '@workbench/canvas-engine/api';
 
+import { distortForm } from '@workbench/widgets/canvas/tool-options/DistortOptions';
 import { filterOperationForm } from '@workbench/widgets/canvas/tool-options/FilterOptions';
 import { bboxForm, moveForm, transformForm } from '@workbench/widgets/canvas/tool-options/geometryForm';
 import { gradientForm } from '@workbench/widgets/canvas/tool-options/GradientOptions';
@@ -21,6 +22,7 @@ export const TOOL_PRESENTATION_ADAPTERS: Readonly<Record<ToolId, ToolPropertyFor
   bbox: bboxForm,
   brush: brushForm,
   colorPicker: { groups: [], id: 'colorPicker' },
+  distort: distortForm,
   eraser: eraserForm,
   gradient: gradientForm,
   lasso: lassoForm,

@@ -124,6 +124,20 @@ export const createOverlayFrame = (deps: CreateOverlayFrameDeps): OverlayFrame =
         rotationAnchor: applyToPoint(toDocument, geometry.rotationAnchor),
       };
     }
+    if (getActiveToolId() === 'distort') {
+      const session = stores.transformSession.get();
+      if (!session?.distort) {
+        return null;
+      }
+      const matrix = fromTRS(
+        { x: session.transform.x, y: session.transform.y },
+        session.transform.rotation,
+        session.transform.scaleX,
+        session.transform.scaleY
+      );
+      const corners = session.distort.corners.map((p) => applyToPoint(matrix, p));
+      return { corners, handles: corners, cornersOnly: true, center: corners[0]!, rotationAnchor: corners[0]! };
+    }
     if (getActiveToolId() !== 'transform') {
       return null;
     }

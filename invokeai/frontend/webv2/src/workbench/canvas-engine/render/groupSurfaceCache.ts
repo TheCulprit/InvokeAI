@@ -435,7 +435,7 @@ export const createGroupSurfaceCache = (deps: GroupSurfaceDeps): GroupSurfaceCac
       ctx.globalCompositeOperation = blendToComposite(leaf.layer.blendMode);
       ctx.setTransform(placed.a, placed.b, placed.c, placed.d, placed.e, placed.f);
       if (preview) {
-        ctx.drawImage(preview.surface.canvas, preview.rect.x, preview.rect.y);
+        ctx.drawImage(preview.surface.canvas, preview.rect.x, preview.rect.y, preview.rect.width, preview.rect.height);
       } else if (entry && !isEmpty(entry.rect)) {
         const displayed = deps.getAdjustedSurface(leaf.layer, entry);
         inputs = worseDisplayedState(inputs, displayed.state);

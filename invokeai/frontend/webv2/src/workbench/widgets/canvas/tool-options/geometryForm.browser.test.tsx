@@ -12,6 +12,7 @@ import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
+import { distortForm } from './DistortOptions';
 import { bboxForm, transformForm } from './geometryForm';
 
 const frame = vi.hoisted(() => ({
@@ -71,7 +72,7 @@ const createEngine = () => {
         return () => keyListeners.delete(listener);
       },
     },
-    layers: { applyTransform: vi.fn(), cancelTransform: vi.fn() },
+    layers: { applyTransform: vi.fn(), cancelTransform: vi.fn(), updateDistortCorners: vi.fn() },
   };
   const setPending = (layerId: string | null) =>
     act(() => {
@@ -102,6 +103,46 @@ const renderActions = async (engine: ToolFormProps['engine'], width = 320) => {
     )
   );
 };
+
+describe('Distort corner controls', () => {
+  it('supports keyboard corner entry, reset, and disables controls without a session', async () => {
+    const h = createEngine();
+    const Corners = distortForm.groups[0]!.body;
+    host = document.createElement('div');
+    host.style.width = '320px';
+    document.body.append(host);
+    root = createRoot(host);
+    await act(() =>
+      root!.render(
+        <I18nextProvider i18n={i18n}>
+          <ChakraProvider value={system}>
+            <Corners engine={h.engine} />
+          </ChakraProvider>
+        </I18nextProvider>
+      )
+    );
+    const x = page.getByRole('spinbutton', { name: 'Top left X', exact: true });
+    await expect.element(x).toBeDisabled();
+    const corners = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 },
+    ];
+    const transform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
+    await h.setSession({
+      layerId: 'image',
+      transform,
+      startTransform: transform,
+      distort: { corners, startCorners: corners, rect: { x: 0, y: 0, width: 100, height: 100 } },
+    });
+    await x.fill('25');
+    await userEvent.keyboard('{Tab}');
+    expect(h.engine.layers.updateDistortCorners).toHaveBeenLastCalledWith([{ x: 25, y: 0 }, ...corners.slice(1)]);
+    await userEvent.click(page.getByRole('button', { name: 'Reset', exact: true }));
+    expect(h.engine.layers.updateDistortCorners).toHaveBeenLastCalledWith(corners);
+  });
+});
 
 describe('Transform actions', () => {
   const transform = { rotation: 0, scaleX: 2, scaleY: 2, x: 40, y: 10 };

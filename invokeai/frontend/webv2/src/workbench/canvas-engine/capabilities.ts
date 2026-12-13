@@ -743,6 +743,8 @@ export interface CanvasEngineLayerCapability extends CanvasLayerCapability {
   rasterizeLayer(layerId: string): Promise<RasterizeLayerResult>;
   setTextEditContentReader(reader: (() => string) | null): void;
   updateTextEditStyle(patch: TextStylePatch): void;
+  beginDistort(layerId: string): void;
+  updateDistortCorners(corners: readonly Vec2[]): void;
   updateTransformSession(transform: LayerTransform): void;
 }
 
@@ -983,3 +985,5 @@ export {
   type LayerThumbnailFallbackStage,
 } from './render/thumbnail';
 export { HISTORY_MAX_ENTRIES } from './history/history';
+
+export { isDistortEligible } from './transform/perspectiveMath';

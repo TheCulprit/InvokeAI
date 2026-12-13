@@ -3072,6 +3072,13 @@
         "layer": "Layer"
       }
     },
+    "distort": {
+      "corners": "Perspective corners",
+      "hint": "Drag each corner to place the image in perspective, then Apply. Coordinates are relative to the image. Keep the four corners in order.",
+      "unavailable": "Select an unlocked image or paint layer without adjustments. Apply or remove its adjustments before distorting it.",
+      "cornerAxis": "{{corner}} {{axis}}",
+      "applyFailed": "Distortion could not be applied. Try again."
+    },
     "transform": {
       "waitingProcessing": "Waiting for processing…",
       "resamplingProgress": "Resampling…",
@@ -4583,6 +4590,7 @@
         "selectMoveTool": "Select move tool",
         "selectShapeTool": "Select shape tool",
         "selectTextTool": "Select text tool",
+        "selectDistortTool": "Select distort tool",
         "selectTransformTool": "Transform selected layer",
         "selectViewTool": "Select pan tool",
         "toggleNonRasterLayers": "Hide control, guidance and mask layers",
@@ -4927,6 +4935,7 @@
         "sam": "Select object",
         "shape": "Shape",
         "text": "Text",
+        "distort": "Distort",
         "transform": "Transform",
         "view": "Pan",
         "withHotkey": "{{label}} ({{hotkey}})",

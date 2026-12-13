@@ -187,6 +187,7 @@ import { traceMaskOutlinePath } from '@workbench/canvas-engine/selection/maskOut
 import { createBboxTool } from '@workbench/canvas-engine/tools/bboxTool';
 import { createBrushTool } from '@workbench/canvas-engine/tools/brushTool';
 import { createColorPickerTool } from '@workbench/canvas-engine/tools/colorPickerTool';
+import { createDistortTool } from '@workbench/canvas-engine/tools/distortTool';
 import { createEraserTool } from '@workbench/canvas-engine/tools/eraserTool';
 import { createGradientTool } from '@workbench/canvas-engine/tools/gradientTool';
 import { createLassoTool } from '@workbench/canvas-engine/tools/lassoTool';
@@ -440,6 +441,7 @@ export const createCanvasEngine = (opts: CanvasEngineOptions): CanvasEngineCoreC
       },
     ],
     ['transform', createTransformTool()],
+    ['distort', createDistortTool()],
     ['bbox', createBboxTool()],
     ['colorPicker', createColorPickerTool()],
     ['lasso', createLassoTool()],
@@ -1056,6 +1058,8 @@ export const createCanvasEngine = (opts: CanvasEngineOptions): CanvasEngineCoreC
     captureInsertionAnchor,
     beginPixelEdit: (layerId) => beginPixelEdit(layerId, { gesture: true }),
     beginTransformSession: (layerId) => beginTransformSession(layerId),
+    beginDistort: (layerId) => editingController.transform.beginDistort(layerId),
+    updateDistortCorners: (corners) => editingController.transform.updateDistortCorners(corners),
     cancelTextEdit: () => cancelTextEdit(),
     cancelTransform: () => cancelTransform(),
     cancelFloatingSelection: () => floatingSelection.cancel(),
@@ -1216,7 +1220,10 @@ export const createCanvasEngine = (opts: CanvasEngineOptions): CanvasEngineCoreC
     isDisposed: () => disposed,
     jobs: {
       cancel: cancelLayerRasterization,
-      finish: (layerId, job) => rasterController.finishRasterizationJob(layerId, job),
+      finish: (layerId, job) => {
+        rasterController.finishRasterizationJob(layerId, job);
+        editingController.transform.onRasterReady(layerId);
+      },
       get: (layerId) => rasterController.getRasterizationJob(layerId),
       getDocumentGeneration: () => rasterController.getDocumentGeneration(),
       install: (layerId, job) => rasterController.installRasterizationJob(layerId, job),
@@ -1501,6 +1508,7 @@ export const createCanvasEngine = (opts: CanvasEngineOptions): CanvasEngineCoreC
   };
 
   const compositeFrame = createCompositeFrame({
+    getDistortPreview: () => editingController.transform.getDistortPreview(),
     backend,
     derivedSurfaceCache,
     diagnostics,
@@ -3006,6 +3014,8 @@ export const createCanvasEngine = (opts: CanvasEngineOptions): CanvasEngineCoreC
     rasterizeLayer,
     setTextEditContentReader,
     updateTextEditStyle,
+    beginDistort: (layerId) => editingController.transform.beginDistort(layerId),
+    updateDistortCorners: (corners) => editingController.transform.updateDistortCorners(corners),
     updateTransformSession,
   };
   let overviewRequestedDoc: CanvasDocumentContractV3 | null = null;

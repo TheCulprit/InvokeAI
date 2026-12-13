@@ -1,7 +1,7 @@
 ---
 title: Canvas guide
 description: A detailed guide to the Canvas — its tools and their options, navigation, the header buttons, the generation frame, selections, transform, filters, the staging area, menus, settings and keyboard shortcuts.
-lastUpdated: 2026-11-15
+lastUpdated: 2026-12-13
 ---
 
 import { Image } from 'astro:assets';
@@ -27,6 +27,7 @@ A tool that cannot change the selected layer says so instead of doing nothing: t
 | **Pan** | **H** | Pan by dragging. Hold **Space** to pan from any tool. |
 | **Move** | **V** | Move the selected layers. **Shift** locks the direction. Dragging inside a selection lifts the selected pixels so you can move them; **Enter** places them. |
 | **Transform** | **Shift+T** | Scale and rotate the selected layer with handles. See [Transforming layers](#transforming-layers). |
+| **Distort** | — | Drag four corners independently to place an image in perspective, then Apply. |
 | **Generation frame** | **C** | Move and resize the generation frame. Tap **C** to switch to it, or hold **C** to use it briefly. |
 | **Brush** | **B** | Paint on the selected raster layer, or paint a mask or region on the selected inpaint mask or regional guidance layer. **Shift**-click draws a straight line from the end of the last stroke on that layer. |
 | **Eraser** | **E** | Erase paint or mask. **Shift**-click erases a straight line, as with the Brush. |
@@ -137,6 +138,8 @@ The frame is the final footprint of the generation on the canvas. With **Render 
 **Optimal for model** is the default, including for older projects that never saved a choice. Those projects previously generated at the frame's size. Processing at a different resolution can change the result for the same seed, generation time, and GPU memory use. To generate at the frame's exact size, choose **Frame size**; saved choices are preserved.
 
 ## Transforming layers
+
+For perspective placement, select an image or paint layer and choose the separate **Distort** tool. Drag each corner to fit a surface in the scene, such as a sign or wall. The **Perspective corners** controls in Properties also accept numeric X/Y positions in the image's local coordinates. Keep the corners in order; crossed or collapsed corners are refused. **Reset** restores the starting corners, **Apply** (or **Enter** over the canvas) commits the distorted pixels as one undoable edit, and **Cancel** or **Escape** restores the original. Distort currently requires an unlocked raster image or paint layer without adjustments; apply or remove adjustments first. The live preview may use a lower resolution, while Apply processes the full image.
 
 Choose **Transform** from a layer's menu, or press **Shift+T**, to scale and rotate the selected layer. The handles appear at once, even when the Transform tool is already active; if a brush stroke is still being saved, the tool switches straight away and the handles appear when the stroke is saved. Transform works on any enabled layer with content, inpaint masks and regional guidance included. Painted pixels (a paint layer, or a control layer you have painted on) are redrawn at their new size; every other layer, inpaint masks and regional guidance included, keeps its pixels and only its placement changes. A transformed mask's fill pattern and new brush strokes follow its scale and rotation, and **Invert mask** on a rotated mask inverts the generation frame's bounding box as the mask sees it; generation reads the mask through its transform, so results are unaffected.
 

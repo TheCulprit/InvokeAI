@@ -8,6 +8,7 @@ const TOOL_IDS = Object.keys({
   bbox: true,
   brush: true,
   colorPicker: true,
+  distort: true,
   eraser: true,
   gradient: true,
   lasso: true,

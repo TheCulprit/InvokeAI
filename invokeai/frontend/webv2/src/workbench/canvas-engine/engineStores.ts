@@ -239,6 +239,7 @@ export interface TransformOptions {
 
 /** Spans gestures until Apply or Cancel; `startTransform` is the undo and cancel baseline. */
 export interface TransformSession {
+  distort?: { corners: readonly Vec2[]; startCorners: readonly Vec2[]; rect: Rect };
   processing?: boolean;
   processingPhase?: 'preparing' | 'queued' | 'resampling';
   applyFailed?: boolean;
@@ -563,6 +564,7 @@ const transformSessionEqual = (a: TransformSession | null, b: TransformSession |
     return a === b;
   }
   return (
+    a.distort === b.distort &&
     a.processing === b.processing &&
     a.processingPhase === b.processingPhase &&
     a.applyFailed === b.applyFailed &&

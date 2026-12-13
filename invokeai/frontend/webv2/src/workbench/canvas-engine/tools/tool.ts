@@ -89,6 +89,8 @@ export interface ToolContext {
   /** Clear on commit or cancel. */
   setLayerTransformOverride(layerId: string, override: LayerTransformOverride | null): void;
   beginTransformSession?(layerId: string): void;
+  beginDistort?(layerId: string): void;
+  updateDistortCorners?(corners: readonly Vec2[]): void;
   beginPixelEdit?(layerId: string): PixelEditTransaction | null;
   requestLayerRasterization?(layerId: string): void;
   updateTransformSession?(transform: LayerTransform): void;

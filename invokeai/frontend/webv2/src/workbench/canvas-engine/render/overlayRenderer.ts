@@ -132,6 +132,7 @@ export interface OverlayState {
 }
 
 export interface TransformFrameOverlay {
+  cornersOnly?: boolean;
   corners: readonly Vec2[];
   handles: readonly Vec2[];
   center: Vec2;
@@ -325,23 +326,24 @@ const drawTransformFrame = (ctx: Ctx, state: OverlayState): void => {
   ctx.closePath();
   ctx.stroke();
 
-  const anchor = applyToPoint(view, frame.rotationAnchor);
-  const center = applyToPoint(view, frame.center);
-  const dx = anchor.x - center.x;
-  const dy = anchor.y - center.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = anchor.x + (dx / len) * TRANSFORM_ROTATE_NUB_PX;
-  const ny = anchor.y + (dy / len) * TRANSFORM_ROTATE_NUB_PX;
-  ctx.beginPath();
-  ctx.moveTo(anchor.x, anchor.y);
-  ctx.lineTo(nx, ny);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.fillStyle = TRANSFORM_HANDLE_FILL;
-  ctx.arc(nx, ny, TRANSFORM_ROTATE_KNOB_PX, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
+  if (!frame.cornersOnly) {
+    const anchor = applyToPoint(view, frame.rotationAnchor);
+    const center = applyToPoint(view, frame.center);
+    const dx = anchor.x - center.x;
+    const dy = anchor.y - center.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = anchor.x + (dx / len) * TRANSFORM_ROTATE_NUB_PX;
+    const ny = anchor.y + (dy / len) * TRANSFORM_ROTATE_NUB_PX;
+    ctx.beginPath();
+    ctx.moveTo(anchor.x, anchor.y);
+    ctx.lineTo(nx, ny);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.fillStyle = TRANSFORM_HANDLE_FILL;
+    ctx.arc(nx, ny, TRANSFORM_ROTATE_KNOB_PX, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
   const half = TRANSFORM_HANDLE_DRAW_PX / 2;
   ctx.fillStyle = TRANSFORM_HANDLE_FILL;
   for (const handle of frame.handles) {

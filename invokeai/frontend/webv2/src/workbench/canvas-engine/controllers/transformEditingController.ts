@@ -11,7 +11,7 @@ import type { LayerCacheEntry } from '@workbench/canvas-engine/render/layerCache
 import type { RasterBackend, RasterSurface } from '@workbench/canvas-engine/render/raster';
 import type { FloatingSelection } from '@workbench/canvas-engine/selection/floatingSelection';
 import type { LayerTransform } from '@workbench/canvas-engine/transform/transformMath';
-import type { Rect, ToolId } from '@workbench/canvas-engine/types';
+import type { Rect, ToolId, Vec2 } from '@workbench/canvas-engine/types';
 
 import { lookupDocumentLeaf } from '@workbench/canvas-engine/document-model/documentModel';
 import { rebaseControlOriginal } from '@workbench/canvas-engine/document/controlDerivation';
@@ -33,6 +33,14 @@ import {
 } from '@workbench/canvas-engine/render/exactAdjustments';
 import { hittableLayerRect, hittableLayerSize } from '@workbench/canvas-engine/tools/moveHitTest';
 import { isTransformEligible } from '@workbench/canvas-engine/tools/transformTool';
+import {
+  distortBounds,
+  inversePerspective,
+  isDistortEligible,
+  rectCorners,
+  samplePerspectiveRows,
+  validDistortCorners,
+} from '@workbench/canvas-engine/transform/perspectiveMath';
 import { bakeMatrix, flipTransform } from '@workbench/canvas-engine/transform/transformMath';
 
 import type { CanvasMutationContext, EditPublishResult, EditStep } from './mutationContext';
@@ -121,7 +129,240 @@ export class TransformEditingController {
   private publishingResampled = false;
   private processing: { abort: AbortController; layer: CanvasLayerContract } | null = null;
 
+  private distortSource: {
+    pixels: ImageData;
+    version: number;
+    layer: CanvasLayerContract;
+    release(): void;
+    retain(): () => void;
+  } | null = null;
+  private distortPreview: {
+    layerId: string;
+    surface: RasterSurface;
+    rect: Rect;
+    corners: readonly Vec2[];
+    release(): void;
+  } | null = null;
+
   constructor(private readonly deps: TransformEditingControllerOptions) {}
+
+  beginDistort(layerId: string): void {
+    const document = this.deps.getDocument();
+    const layer = getDocumentLayer(document, layerId);
+    const cache = this.deps.getCache(layerId);
+    if (
+      this.disposed ||
+      !document ||
+      !layer ||
+      !isDistortEligible(layer) ||
+      !isLeafEditable(lookupDocumentLeaf(document, layerId)) ||
+      document.selectedLayerId !== layerId ||
+      !this.deps.canEdit() ||
+      this.deps.hasFloatingSelection()
+    ) {
+      return;
+    }
+    if (!cache || cache.stale || !cache.hasPublishedPixels || isEmpty(cache.rect)) {
+      this.deps.pending.set(layerId);
+      return;
+    }
+    this.deps.pending.set(null);
+    this.begin(layerId);
+    const session = this.deps.session.get();
+    if (!session || session.layerId !== layerId) {
+      return;
+    }
+    const lease = this.deps.ctx.reserveRaster(rgbaBytes(cache.rect));
+    if (!lease) {
+      this.cancel();
+      this.deps.reportRefusal('over-budget');
+      return;
+    }
+    try {
+      const pixels = cache.surface.ctx.getImageData(0, 0, cache.rect.width, cache.rect.height);
+      let holders = 1;
+      const release = () => {
+        if (--holders === 0) {
+          lease.release();
+        }
+      };
+      this.distortSource = {
+        pixels,
+        version: cache.version,
+        layer,
+        release,
+        retain: () => {
+          holders++;
+          return release;
+        },
+      };
+      const corners = rectCorners(cache.rect);
+      this.deps.session.set({ ...session, distort: { corners, startCorners: corners, rect: { ...cache.rect } } });
+    } catch (error) {
+      lease.release();
+      this.cancel();
+      this.deps.reportFailure?.(layerId, error);
+    }
+  }
+
+  updateDistortCorners(corners: readonly Vec2[]): void {
+    const session = this.deps.session.get();
+    if (!session?.distort || this.processing || !validDistortCorners(corners)) {
+      return;
+    }
+    this.deps.session.set({
+      ...session,
+      applyFailed: false,
+      distort: { ...session.distort, corners: corners.map((p) => ({ ...p })) },
+    });
+    this.deps.invalidate({ layers: [session.layerId], overlay: true });
+  }
+
+  getDistortPreview(): { layerId: string; surface: RasterSurface; rect: Rect } | null {
+    const session = this.deps.session.get();
+    const source = this.distortSource;
+    if (!session?.distort || !source) {
+      return null;
+    }
+    const corners = session.distort.corners;
+    if (
+      corners.every(
+        (point, index) =>
+          point.x === session.distort!.startCorners[index]!.x && point.y === session.distort!.startCorners[index]!.y
+      )
+    ) {
+      this.distortPreview?.release();
+      this.distortPreview = null;
+      return null;
+    }
+    if (this.distortPreview?.corners === corners) {
+      return this.distortPreview;
+    }
+    const rect = distortBounds(corners);
+    const ratio = Math.min(1, 512 / Math.max(rect.width, rect.height));
+    const width = Math.max(1, Math.ceil(rect.width * ratio)),
+      height = Math.max(1, Math.ceil(rect.height * ratio));
+    this.distortPreview?.release();
+    this.distortPreview = null;
+    const lease = this.deps.ctx.reserveRaster(width * height * 8);
+    if (!lease) {
+      return null;
+    }
+    try {
+      const surface = this.deps.backend.createSurface(width, height);
+      const pixels = surface.ctx.createImageData(width, height);
+      samplePerspectiveRows(source.pixels, pixels, rect, inversePerspective(corners), 0, height);
+      surface.ctx.putImageData(pixels, 0, 0);
+      this.distortPreview = { layerId: session.layerId, surface, rect, corners, release: lease.release };
+      return this.distortPreview;
+    } catch (error) {
+      lease.release();
+      this.deps.reportFailure?.(session.layerId, error);
+      return null;
+    }
+  }
+
+  private async applyDistort(session: TransformSession): Promise<void> {
+    const source = this.distortSource;
+    const distort = session.distort;
+    if (!source || !distort) {
+      return;
+    }
+    if (
+      distort.corners.every(
+        (p, index) => p.x === distort.startCorners[index]!.x && p.y === distort.startCorners[index]!.y
+      )
+    ) {
+      this.cancel();
+      return;
+    }
+    const layer = source.layer;
+    const rect = distortBounds(distort.corners);
+    const lease = this.deps.ctx.reserveRaster(rgbaBytes(rect) * 4);
+    if (!lease) {
+      this.markApplyFailed();
+      this.deps.reportRefusal('over-budget');
+      return;
+    }
+    const releaseSource = source.retain();
+    const pending = { abort: new AbortController(), layer };
+    this.processing = pending;
+    this.deps.session.set({ ...session, processing: true, processingPhase: 'preparing', applyFailed: false });
+    const current = () =>
+      !this.disposed &&
+      this.processing === pending &&
+      !pending.abort.signal.aborted &&
+      getDocumentLayer(this.deps.getDocument(), layer.id) === layer &&
+      this.deps.getDocument()?.selectedLayerId === layer.id &&
+      isLeafEditable(lookupDocumentLeaf(this.deps.getDocument(), layer.id)) &&
+      this.deps.getCache(layer.id)?.version === source.version;
+    try {
+      const surface = this.deps.backend.createSurface(rect.width, rect.height);
+      const after = surface.ctx.createImageData(rect.width, rect.height);
+      const inverse = inversePerspective(distort.corners);
+      for (let row = 0; row < rect.height; row += 16) {
+        if (!current()) {
+          return;
+        }
+        samplePerspectiveRows(source.pixels, after, rect, inverse, row, Math.min(row + 16, rect.height));
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 0);
+        });
+      }
+      if (!current() || !this.deps.canEdit()) {
+        return;
+      }
+      const txn = this.deps.ctx.begin({
+        historyBytes: source.pixels.data.byteLength + after.data.byteLength + HISTORY_ENTRY_OVERHEAD_BYTES,
+      });
+      if (!('publish' in txn)) {
+        this.markApplyFailed();
+        this.deps.reportRefusal(txn.status);
+        return;
+      }
+      try {
+        const paint = {
+          ...layer,
+          source: { type: 'paint' as const, bitmap: null, offset: { x: rect.x, y: rect.y } },
+        } as CanvasLayerContract;
+        const change: BakeChange = { kind: 'contract', from: layer, to: paint };
+        const before = source.pixels;
+        const beforeRect = distort.rect;
+        const forward = () => this.bakeStep(layer.id, change, rect, after);
+        const backward = () => this.bakeStep(layer.id, reversed(change), beforeRect, before);
+        this.publishingResampled = true;
+        let result: EditPublishResult;
+        try {
+          result = txn.publish('Distort layer', forward(), {
+            bytes: before.data.byteLength + after.data.byteLength + HISTORY_ENTRY_OVERHEAD_BYTES,
+            heldAssetRefs: collectHistoryMediaRefs(layer, paint),
+            redo: () => this.replay(forward, rect),
+            undo: () => this.replay(backward, beforeRect),
+          });
+        } finally {
+          this.publishingResampled = false;
+        }
+        this.settleResampled(result);
+      } finally {
+        txn.end();
+      }
+    } catch (error) {
+      if (current()) {
+        this.markApplyFailed();
+        this.deps.reportFailure?.(layer.id, error);
+      }
+    } finally {
+      releaseSource();
+      lease.release();
+      if (this.processing === pending) {
+        this.processing = null;
+        const active = this.deps.session.get();
+        if (active) {
+          this.deps.session.set({ ...active, processing: false, processingPhase: undefined });
+        }
+      }
+    }
+  }
 
   begin(layerId: string): void {
     if (this.disposed) {
@@ -183,7 +424,22 @@ export class TransformEditingController {
    * Every document change settles a wait: the session opens once the layer's pixels are persisted, if it is still the
    * selection, transform is the tool the user is on and no session opened meanwhile; otherwise the wait ends.
    */
+  onRasterReady(layerId: string): void {
+    if (this.deps.pending.get() === layerId && this.deps.getUserToolId() === 'distort') {
+      this.beginDistort(layerId);
+    }
+  }
+
   onDocumentChanged(): void {
+    if (
+      this.distortSource &&
+      !this.publishingResampled &&
+      (getDocumentLayer(this.deps.getDocument(), this.distortSource.layer.id) !== this.distortSource.layer ||
+        this.deps.getDocument()?.selectedLayerId !== this.distortSource.layer.id ||
+        !isLeafEditable(lookupDocumentLeaf(this.deps.getDocument(), this.distortSource.layer.id)))
+    ) {
+      this.cancel();
+    }
     if (this.processing) {
       const document = this.deps.getDocument();
       const layer = this.processing.layer;
@@ -205,10 +461,12 @@ export class TransformEditingController {
       !document ||
       !layer ||
       document.selectedLayerId !== layerId ||
-      this.deps.getUserToolId() !== 'transform' ||
+      (this.deps.getUserToolId() !== 'transform' && this.deps.getUserToolId() !== 'distort') ||
       this.deps.session.get() !== null
     ) {
       this.deps.pending.set(null);
+    } else if (this.deps.getUserToolId() === 'distort') {
+      this.beginDistort(layerId);
     } else if (isTransformEligible(layer, document)) {
       this.deps.pending.set(null);
       this.begin(layerId);
@@ -217,7 +475,7 @@ export class TransformEditingController {
 
   /** A genuine switch to another tool ends the wait; temporary holds never reach here. */
   onToolSwitch(to: ToolId): void {
-    if (to !== 'transform') {
+    if (to !== 'transform' && to !== 'distort') {
       if (this.processing) {
         this.cancel();
       }
@@ -269,6 +527,9 @@ export class TransformEditingController {
       return { status: 'locked' };
     }
     const session = this.deps.session.get();
+    if (session?.distort) {
+      return { status: 'busy' };
+    }
     if (!this.deps.canEdit() || (session?.layerId === layerId && (session.processing || this.processing))) {
       return { status: 'busy' };
     }
@@ -301,7 +562,7 @@ export class TransformEditingController {
 
   update(transform: LayerTransform): void {
     const session = this.deps.session.get();
-    if (this.disposed || !session || this.processing) {
+    if (this.disposed || !session || session.distort || this.processing) {
       return;
     }
     this.deps.session.set({ ...session, transform, applyFailed: false });
@@ -310,6 +571,10 @@ export class TransformEditingController {
   }
 
   cancel(): void {
+    this.distortPreview?.release();
+    this.distortPreview = null;
+    this.distortSource?.release();
+    this.distortSource = null;
     this.processing?.abort.abort();
     this.processing = null;
     const session = this.deps.session.get();
@@ -354,6 +619,10 @@ export class TransformEditingController {
     }
     const session = this.deps.session.get();
     if (!session) {
+      return;
+    }
+    if (session.distort) {
+      void this.applyDistort(session);
       return;
     }
     const document = this.deps.getDocument();

@@ -36,6 +36,7 @@ import type { FloatingSelectionFrame } from './floatingSelectionFrame';
 import type { LayerTransformOverrides } from './overlayFrame';
 
 export interface CreateCompositeFrameDeps {
+  readonly getDistortPreview?: () => { layerId: string; surface: RasterSurface; rect: Rect } | null;
   readonly layerCache: LayerCacheStore;
   readonly derivedSurfaceCache: DerivedSurfaceCache;
   readonly backend: RasterBackend;
@@ -247,7 +248,12 @@ export const createCompositeFrame = (deps: CreateCompositeFrameDeps): CompositeF
       const showOverlayStacks = staging ? STAGING_OVERLAY_STACKS : undefined;
       const frame = describeFrame(doc, isolatedGuard?.layerId ?? null, overrides, showOverlayStacks);
       // Snapshot filter previews only when active, avoiding an empty map allocation every frame.
-      const layerPreviews = !isolatedGuard && previews.filterCount() > 0 ? previews.filterSnapshot() : null;
+      let layerPreviews: CompositeOptions['layerPreviews'] =
+        !isolatedGuard && previews.filterCount() > 0 ? previews.filterSnapshot() : null;
+      const distortPreview = !isolatedGuard ? deps.getDistortPreview?.() : null;
+      if (distortPreview) {
+        layerPreviews = new Map([...(layerPreviews ?? []), [distortPreview.layerId, distortPreview]]);
+      }
       const visibleRect = visibleDocumentRect(screen);
       const activeFrameLayerIds = calculateActiveFrameLayerIds({
         document: doc,

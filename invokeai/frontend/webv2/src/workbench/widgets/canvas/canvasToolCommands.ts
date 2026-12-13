@@ -127,6 +127,7 @@ export const CANVAS_COMPANION_HOTKEYS = [
   ['canvas.tool.view', 'widgets.canvas.commands.selectViewTool', ['h']],
   ['canvas.tool.move', 'widgets.canvas.commands.selectMoveTool', ['v']],
   ['canvas.transformSelected', 'widgets.canvas.commands.selectTransformTool', ['shift+t']],
+  ['canvas.tool.distort', 'widgets.canvas.commands.selectDistortTool', []],
   ['canvas.tool.bbox', 'widgets.canvas.commands.selectBboxTool', []],
   ['canvas.tool.brush', 'widgets.canvas.commands.selectBrushTool', ['b']],
   ['canvas.tool.eraser', 'widgets.canvas.commands.selectEraserTool', ['e']],
@@ -231,6 +232,9 @@ export const executeCanvasToolCommand = (commandId: CanvasToolCommandId, ctx: Ca
       return;
     case 'canvas.tool.move':
       engine.tools.setTool('move');
+      return;
+    case 'canvas.tool.distort':
+      engine.tools.setTool('distort');
       return;
     case 'canvas.transformSelected': {
       // A selected leaf opens its session at once, even with Transform already active; otherwise only the tool changes.

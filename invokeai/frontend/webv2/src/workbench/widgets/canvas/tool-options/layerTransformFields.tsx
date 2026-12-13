@@ -97,6 +97,7 @@ export const useLayerTransformEditor = (engine: ToolFormProps['engine'], labelKe
   const rect = layer && (!session || session.layerId === layer.id) ? contentRect : null;
   const editable =
     !locked &&
+    !session?.distort &&
     !session?.processing &&
     selected !== null &&
     !selected.locked &&

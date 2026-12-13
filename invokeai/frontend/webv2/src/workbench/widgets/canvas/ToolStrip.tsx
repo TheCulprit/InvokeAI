@@ -20,6 +20,7 @@ import {
   LassoIcon,
   MousePointer2Icon,
   ScalingIcon,
+  VectorSquareIcon,
   ScanIcon,
   SquareDashedMousePointerIcon,
   TypeIcon,
@@ -211,6 +212,13 @@ const ToolStripRoot = ({ engine }: { engine: ToolStripEngine }) => {
           icon={ScalingIcon}
           label={t('widgets.canvas.tools.transform')}
           toolId="transform"
+        />
+        <ToolStripButton
+          engine={engine}
+          hotkey={hotkeyFor('canvas.tool.distort')}
+          icon={VectorSquareIcon}
+          label={t('widgets.canvas.tools.distort')}
+          toolId="distort"
         />
         <ToolStripButton
           description={t('widgets.canvas.tools.bboxHoldHelp')}

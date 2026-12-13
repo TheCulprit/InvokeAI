@@ -345,7 +345,7 @@ const drawCachedLayer = (
             })
           : renderControlTransparency(opts.backend, preview.surface, preview.surface.width, preview.surface.height)
         : preview.surface;
-    ctx.drawImage(displayPreview.canvas, preview.rect.x, preview.rect.y);
+    ctx.drawImage(displayPreview.canvas, preview.rect.x, preview.rect.y, preview.rect.width, preview.rect.height);
   } else if (isMaskLayer(layer)) {
     drawMaskFill(layer.id, layer.mask.fill, entry, screenMatrix, 'mask-fill');
   } else if (layer.type === 'control' && layer.withTransparencyEffect) {

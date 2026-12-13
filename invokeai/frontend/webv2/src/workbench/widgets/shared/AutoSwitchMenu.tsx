@@ -1,33 +1,37 @@
 import type { SystemStyleObject } from '@chakra-ui/react';
 import type { ViewerAutoSwitchMode } from '@workbench/settings/contracts';
 
-import { HStack, Icon, Menu, Portal, Text } from '@chakra-ui/react';
-import { Button, IconButton } from '@platform/ui/Button';
+import { Icon, Menu, Portal, Text } from '@chakra-ui/react';
+import { Button } from '@platform/ui/Button';
 import { MenuContent } from '@platform/ui/Menu';
 import { Tooltip, useTooltipTriggerIds } from '@platform/ui/Tooltip';
 import {
   ActivityIcon,
   CheckIcon,
+  CirclePauseIcon,
   GalleryHorizontalEndIcon,
   LocateOffIcon,
-  LockIcon,
-  LockOpenIcon,
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
-const MODES: readonly ViewerAutoSwitchMode[] = ['off', 'progress', 'latest'];
+/** The menu's items in display order. */
+const AUTO_SWITCH_MODES = ['off', 'progress', 'latest'] as const satisfies readonly ViewerAutoSwitchMode[];
 
-/** Both widgets name the shared modes with the staging bar's keys, so existing translations carry over. */
-const MODE_LABEL_KEYS: Record<ViewerAutoSwitchMode, string> = {
+/** `never` while a mode is unlisted, so a new policy mode fails to compile until listed. */
+type AutoSwitchMode =
+  Exclude<ViewerAutoSwitchMode, (typeof AUTO_SWITCH_MODES)[number]> extends never ? ViewerAutoSwitchMode : never;
+
+/** Both widgets name the modes with the staging bar's keys, so existing translations carry over. */
+const MODE_LABEL_KEYS: Record<AutoSwitchMode, string> = {
   latest: 'widgets.canvas.staging.autoSwitchLatest',
   off: 'widgets.canvas.staging.autoSwitchOff',
   progress: 'widgets.canvas.staging.autoSwitchProgress',
 };
 
 /** Icons by meaning; Pin is not Off because the filmstrip already marks pinned sessions with it. */
-const MODE_ICONS: Record<ViewerAutoSwitchMode, LucideIcon> = {
+const MODE_ICONS: Record<AutoSwitchMode, LucideIcon> = {
   latest: GalleryHorizontalEndIcon,
   off: LocateOffIcon,
   progress: ActivityIcon,
@@ -39,11 +43,18 @@ const TRIGGER_CHROME = {
   toolbar: { button: { size: 'md' } },
 } as const;
 
-type AutoSwitchMenuProps = {
-  value: ViewerAutoSwitchMode;
-  onChange: (mode: ViewerAutoSwitchMode) => void;
-  locked: boolean;
-  onLockedChange: (locked: boolean) => void;
+/** A paused trigger names what resumes it: the next Invoke to where this view shows results, or a comparison ending. */
+const PAUSED_LABEL_KEYS = {
+  canvas: 'widgets.canvas.staging.autoSwitchPausedCanvas',
+  compare: 'widgets.canvas.staging.autoSwitchPausedCompare',
+  gallery: 'widgets.canvas.staging.autoSwitchPausedGallery',
+} as const;
+
+interface AutoSwitchMenuProps {
+  value: AutoSwitchMode;
+  /** While a pick holds following: what resumes it besides choosing a mode. */
+  pausedUntil: keyof typeof PAUSED_LABEL_KEYS | null;
+  onChange: (mode: AutoSwitchMode) => void;
   positioning: { placement: 'bottom-end' | 'top-end' };
   /** `full` shows the current mode beside the icon; `compact` is the icon alone, named by its tooltip. */
   density: 'compact' | 'full';
@@ -52,29 +63,31 @@ type AutoSwitchMenuProps = {
   /** A host's container rules for the trigger and its mode text, such as the staging bar's narrow collapse. */
   triggerCss?: SystemStyleObject;
   valueCss?: SystemStyleObject;
-};
+}
 
 /** What switches the view to new work: a menu of the modes, with the current one checked. */
 export const AutoSwitchMenu = ({
   chrome = 'toolbar',
   density,
+  pausedUntil,
   positioning,
   triggerCss,
   value,
   valueCss,
-  locked,
-  onLockedChange,
   onChange,
 }: AutoSwitchMenuProps) => {
   const { t } = useTranslation();
   const ids = useTooltipTriggerIds();
   const title = t('widgets.canvas.staging.autoSwitch');
+  const modeLabel = t(MODE_LABEL_KEYS[value]);
   // Names the current mode on the trigger and its tooltip, so a compact, icon-only trigger still says it.
-  const currentLabel = t('widgets.canvas.staging.autoSwitchCurrent', { mode: t(MODE_LABEL_KEYS[value]) });
-  const ModeIcon = MODE_ICONS[value];
+  const currentLabel = pausedUntil
+    ? t(PAUSED_LABEL_KEYS[pausedUntil], { mode: modeLabel })
+    : t('widgets.canvas.staging.autoSwitchCurrent', { mode: modeLabel });
+  const TriggerIcon = pausedUntil ? CirclePauseIcon : MODE_ICONS[value];
   const handleValueChange = useCallback(
     ({ value }: { value: string }) => {
-      const mode = MODES.find((candidate) => candidate === value);
+      const mode = AUTO_SWITCH_MODES.find((candidate) => candidate === value);
 
       if (mode) {
         onChange(mode);
@@ -83,65 +96,45 @@ export const AutoSwitchMenu = ({
     [onChange]
   );
 
-  const toggleLocked = useCallback(() => onLockedChange(!locked), [locked, onLockedChange]);
-  const lockLabel = t(locked ? 'widgets.canvas.staging.unlockAutoSwitch' : 'widgets.canvas.staging.lockAutoSwitch');
-
   return (
-    <HStack bg="bg.subtle" borderColor="border" borderWidth="1px" flexShrink={0} gap="0" rounded="control">
-      <Menu.Root ids={ids} positioning={positioning}>
-        <Tooltip content={currentLabel} ids={ids}>
-          <Menu.Trigger asChild>
-            <Button
-              aria-label={currentLabel}
-              borderEndRadius="0"
-              css={triggerCss}
-              // Icon alone, it is square like the icon buttons beside it.
-              px={density === 'compact' ? '0' : undefined}
-              variant="ghost"
-              {...TRIGGER_CHROME[chrome].button}
-            >
-              <ModeIcon aria-hidden />
-              {density === 'full' ? (
-                <Text css={valueCss} fontSize="md">
-                  {t(MODE_LABEL_KEYS[value])}
-                </Text>
-              ) : null}
-            </Button>
-          </Menu.Trigger>
-        </Tooltip>
-        <Portal>
-          <Menu.Positioner>
-            <MenuContent minW="8rem" py="1">
-              <Menu.RadioItemGroup value={value} onValueChange={handleValueChange}>
-                <Menu.ItemGroupLabel>{title}</Menu.ItemGroupLabel>
-                {MODES.map((mode) => (
-                  <Menu.RadioItem key={mode} value={mode}>
-                    <Menu.ItemIndicator>
-                      <CheckIcon size={12} />
-                    </Menu.ItemIndicator>
-                    <Icon aria-hidden as={MODE_ICONS[mode]} boxSize="3.5" color="fg.subtle" flexShrink={0} />
-                    <Menu.ItemText fontSize="md">{t(MODE_LABEL_KEYS[mode])}</Menu.ItemText>
-                  </Menu.RadioItem>
-                ))}
-              </Menu.RadioItemGroup>
-            </MenuContent>
-          </Menu.Positioner>
-        </Portal>
-      </Menu.Root>
-      <IconButton
-        {...TRIGGER_CHROME[chrome].button}
-        aria-label={lockLabel}
-        aria-pressed={locked}
-        borderInlineStartColor="border"
-        borderInlineStartWidth="1px"
-        borderStartRadius="0"
-        color={locked ? 'accent.solid' : 'fg.muted'}
-        tooltip={lockLabel}
-        variant="ghost"
-        onClick={toggleLocked}
-      >
-        {locked ? <LockIcon aria-hidden /> : <LockOpenIcon aria-hidden />}
-      </IconButton>
-    </HStack>
+    <Menu.Root ids={ids} positioning={positioning}>
+      <Tooltip content={currentLabel} ids={ids}>
+        <Menu.Trigger asChild>
+          <Button
+            aria-label={currentLabel}
+            css={triggerCss}
+            // Icon alone, it is square like the icon buttons beside it.
+            px={density === 'compact' ? '0' : undefined}
+            variant="ghost"
+            {...TRIGGER_CHROME[chrome].button}
+          >
+            <TriggerIcon aria-hidden />
+            {density === 'full' ? (
+              <Text css={valueCss} fontSize="md">
+                {pausedUntil ? t('widgets.canvas.staging.autoSwitchPausedValue', { mode: modeLabel }) : modeLabel}
+              </Text>
+            ) : null}
+          </Button>
+        </Menu.Trigger>
+      </Tooltip>
+      <Portal>
+        <Menu.Positioner>
+          <MenuContent minW="8rem" py="1">
+            <Menu.RadioItemGroup value={value} onValueChange={handleValueChange}>
+              <Menu.ItemGroupLabel>{title}</Menu.ItemGroupLabel>
+              {AUTO_SWITCH_MODES.map((mode) => (
+                <Menu.RadioItem key={mode} value={mode}>
+                  <Menu.ItemIndicator>
+                    <CheckIcon size={12} />
+                  </Menu.ItemIndicator>
+                  <Icon aria-hidden as={MODE_ICONS[mode]} boxSize="3.5" color="fg.subtle" flexShrink={0} />
+                  <Menu.ItemText fontSize="md">{t(MODE_LABEL_KEYS[mode])}</Menu.ItemText>
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioItemGroup>
+          </MenuContent>
+        </Menu.Positioner>
+      </Portal>
+    </Menu.Root>
   );
 };

@@ -6,27 +6,21 @@ import { isInvocationNode, type NodeFieldFormElement, type ProjectGraphState } f
 import { getPromptLoraScope } from '@features/workflow/core/promptLoraScope';
 import { getWorkflowFieldSeedMode, isSeedInputField } from '@features/workflow/graph';
 import { useInvocationTemplatesSelector } from '@features/workflow/react';
+import { getFieldIssueReason } from '@features/workflow/ui/editor/nodeStatusText';
 import { WorkflowFieldInput } from '@features/workflow/ui/fields/WorkflowFieldInput';
 import { useProjectGraphCommands } from '@features/workflow/ui/useProjectGraphCommands';
 import { useWorkflowProjectSelector } from '@features/workflow/ui/WorkflowUiContext';
 import {
-  areHiDiffusionRatiosAutomatic,
-  getHiDiffusionRatioOrderIssue,
-  getHiDiffusionRatioTemplate,
-  isHiDiffusionNode,
-  isHiDiffusionRatioField,
-  applyNodeFieldFormSettings,
   cloneWorkflowFieldDefault,
   getEffectiveWorkflowFieldDescription,
   getNodeFieldFormSettings,
   getRandomWorkflowFieldValue,
-  getResolvedWorkflowEdges,
-  getWorkflowFieldInvalidReason,
   isDirectInputField,
-  isShuffleableField,
+  isNamedAutoBoard,
   isWorkflowFieldValueDefault,
   getWorkflowBatchGroupId,
   isWorkflowBatchNodeType,
+  judgeWorkflowFields,
 } from '@features/workflow/utility';
 import { FieldLabel, IconButton, Tooltip } from '@platform/ui';
 import { DicesIcon, RotateCcwIcon } from 'lucide-react';
@@ -35,20 +29,24 @@ import { useTranslation } from 'react-i18next';
 
 import { LinkifiedText } from './LinkifiedText';
 
-/** Resolves a form element's node, field instance, and input template against the document. */
+/** Resolves a form element's node, field instance, input template and judged state against the document. */
 export const useNodeFieldBinding = (element: NodeFieldFormElement, projectGraph: ProjectGraphState) => {
   const { t } = useTranslation();
   const templates = useInvocationTemplatesSelector((snapshot) => snapshot.templates);
   const { fieldName, nodeId } = element.data.fieldIdentifier;
   const node = projectGraph.nodes.find((candidate) => candidate.id === nodeId);
   const invocationNode = node && isInvocationNode(node) ? node : null;
-  const template = invocationNode
-    ? (invocationNode.data.dynamicInputTemplates?.[fieldName] ?? templates[invocationNode.data.type]?.inputs[fieldName])
-    : undefined;
+  // One subscription for both: every mounted card has this binding.
+  const { hasAutoBoard, projectId } = useWorkflowProjectSelector((project) => ({
+    hasAutoBoard: isNamedAutoBoard(project.autoBoardId),
+    projectId: project.id,
+  }));
+  const fieldState = judgeWorkflowFields(projectGraph, templates, { hasAutoBoard })
+    .nodes.get(nodeId)
+    ?.fields.get(fieldName);
+  const template = fieldState?.nodeTemplate;
   const instance = invocationNode?.data.inputs[fieldName];
   const formSettings = template ? getNodeFieldFormSettings(element.data.settings, template) : null;
-  // The authored bounds narrow the template once here; validation, shuffle and the control all read the result.
-  const effectiveTemplate = template ? applyNodeFieldFormSettings(template, formSettings) : undefined;
   const groupId =
     invocationNode && isWorkflowBatchNodeType(invocationNode.data.type)
       ? getWorkflowBatchGroupId(invocationNode)
@@ -58,7 +56,18 @@ export const useNodeFieldBinding = (element: NodeFieldFormElement, projectGraph:
     ? `${invocationNode.data.label || templates[invocationNode.data.type]?.title || invocationNode.data.type}${groupSuffix}`
     : '';
 
-  return { effectiveTemplate, fieldName, formSettings, instance, invocationNode, nodeContext, nodeId, template, templates };
+  return {
+    fieldName,
+    fieldState,
+    formSettings,
+    instance,
+    invocationNode,
+    nodeContext,
+    nodeId,
+    projectId,
+    template,
+    templates,
+  };
 };
 
 export const NodeFieldControl = ({
@@ -73,44 +82,38 @@ export const NodeFieldControl = ({
 }) => {
   const { t } = useTranslation();
   const { editGraph } = useProjectGraphCommands();
-  const projectId = useWorkflowProjectSelector((project) => project.id);
-  const { effectiveTemplate, fieldName, formSettings, instance, invocationNode, nodeContext, nodeId, template, templates } =
-    useNodeFieldBinding(element, projectGraph);
+  const {
+    fieldName,
+    fieldState,
+    formSettings,
+    instance,
+    invocationNode,
+    nodeContext,
+    nodeId,
+    projectId,
+    template,
+    templates,
+  } = useNodeFieldBinding(element, projectGraph);
   // The form stays mounted across a workflow switch; a value that arrives later (an upload) must still land in the
   // workflow this control rendered.
   const target = useMemo(() => ({ projectId, workflowId: projectGraph.id }), [projectId, projectGraph.id]);
   // Seed focused label drafts from displayed text, including template fallback.
   const [draftLabel, setDraftLabel] = useState<string | null>(null);
 
-  const resolvedEdges = getResolvedWorkflowEdges(projectGraph.nodes, projectGraph.edges);
-  const isConnected = resolvedEdges.some((edge) => edge.target === nodeId && edge.targetHandle === fieldName);
+  const isConnected = fieldState?.isConnected ?? false;
+  const isLocked = fieldState?.isLocked ?? false;
   const promptScope =
-    !isConnected && formSettings?.kind === 'string' && formSettings.component === 'prompt'
-      ? getPromptLoraScope(projectGraph, templates, formSettings.loraLoaderIds ?? [], resolvedEdges)
+    !isConnected && !isLocked && formSettings?.kind === 'string' && formSettings.component === 'prompt'
+      ? getPromptLoraScope(projectGraph, templates, formSettings.loraLoaderIds ?? [])
       : null;
   const label = instance?.label || template?.title || '';
   const description = getEffectiveWorkflowFieldDescription(instance, template);
-  const connectedFields = new Set(
-    resolvedEdges.filter((edge) => edge.target === nodeId).map((edge) => edge.targetHandle)
-  );
-  const ratiosDisabled =
-    !!invocationNode &&
-    isHiDiffusionNode(invocationNode.data.type) &&
-    isHiDiffusionRatioField(fieldName) &&
-    areHiDiffusionRatiosAutomatic(invocationNode);
-  const ratioIssue =
-    invocationNode && isHiDiffusionRatioField(fieldName)
-      ? getHiDiffusionRatioOrderIssue(invocationNode, connectedFields)
-      : null;
-  const invalidReason =
-    ratioIssue ??
-    (effectiveTemplate
-      ? getWorkflowFieldInvalidReason({ isConnected, template: effectiveTemplate, value: instance?.value })
-      : null);
+  const invalidReason = fieldState?.issue ? getFieldIssueReason(t, fieldState.issue) : null;
   const isInvalid = invalidReason !== null;
   const canReset =
     !!template &&
     !isConnected &&
+    !isLocked &&
     isDirectInputField(template) &&
     !isWorkflowFieldValueDefault(template, instance?.value);
   const labelInputId = `${element.id}-label-input`;
@@ -142,21 +145,19 @@ export const NodeFieldControl = ({
     (seedMode: SeedMode) => editGraph({ fieldName, nodeId, seedMode, type: 'setFieldSeedMode' }),
     [editGraph, fieldName, nodeId]
   );
-  // Read the narrowed template: authored bounds and step can leave no value to shuffle to.
+  // The field's template, narrowed by every card exposing it, so each card, the node row and the seed planner agree on
+  // whether it is a seed.
+  const effectiveTemplate = fieldState?.template;
+  const isSeed = !!effectiveTemplate && isSeedInputField(effectiveTemplate);
   const showsShuffle =
-    element.data.showShuffle &&
-    !!template &&
-    !!effectiveTemplate &&
-    !isConnected &&
-    isShuffleableField(effectiveTemplate) &&
-    !isSeedInputField(template);
+    element.data.showShuffle && !!effectiveTemplate && !isConnected && !isLocked && fieldState.canShuffle && !isSeed;
   const onShuffleClick = useCallback(() => {
     if (effectiveTemplate) {
       editGraph({ fieldName, nodeId, type: 'setFieldValue', value: getRandomWorkflowFieldValue(effectiveTemplate) });
     }
   }, [editGraph, effectiveTemplate, fieldName, nodeId]);
 
-  if (!invocationNode || !template || !effectiveTemplate) {
+  if (!invocationNode || !template || !fieldState) {
     return (
       <Alert.Root status="error" variant="surface">
         <Alert.Indicator />
@@ -227,26 +228,22 @@ export const NodeFieldControl = ({
                   label={label}
                   projectId={projectId}
                   scope={promptScope}
-                  value={typeof instance?.value === 'string' ? instance.value : ''}
+                  value={typeof fieldState.value === 'string' ? fieldState.value : ''}
                   onChange={onValueChange}
                 />
               ) : (
                 <WorkflowFieldInput
-                  disabled={ratiosDisabled}
+                  disabled={fieldState.isLocked}
                   formSettings={formSettings}
                   id={valueInputId}
                   invalid={isInvalid}
                   nodeId={nodeId}
                   seedMode={getWorkflowFieldSeedMode(instance)}
-                  template={getHiDiffusionRatioTemplate(invocationNode, effectiveTemplate, connectedFields)}
-                  value={
-                    isHiDiffusionNode(invocationNode.data.type) && isHiDiffusionRatioField(fieldName)
-                      ? (instance?.value ?? 0)
-                      : instance?.value
-                  }
+                  template={fieldState.formTemplates.get(element.id) ?? fieldState.template}
+                  value={fieldState.value}
                   workflowId={projectGraph.id}
                   onChange={onValueChange}
-                  onSeedModeChange={onSeedModeChange}
+                  onSeedModeChange={isSeed ? onSeedModeChange : undefined}
                 />
               )}
             </Box>

@@ -4,6 +4,7 @@ import type { QueueProgressSession } from '@features/queue/contracts';
 import { Box, HStack, Skeleton } from '@chakra-ui/react';
 import { useDraggable } from '@dnd-kit/core';
 import { toGalleryItemKey, toGalleryItemRef } from '@features/gallery/contracts';
+import { GalleryThumbnailImage, useIsGalleryImageMissing } from '@features/gallery/react';
 import { getGalleryItemDragData, getGalleryItemDragId } from '@features/gallery/utility';
 import { getDeterminateProgressPercent } from '@features/queue/contracts';
 import { useDeviceLabel } from '@features/queue/devices';
@@ -135,7 +136,7 @@ const FilmstripLiveThumb = ({
   const progress = useItemProgress(session.backendItemId);
   const deviceLabel = useDeviceLabel(progress?.device);
   const percentage = getDeterminateProgressPercent(progress?.percentage);
-  const canFollow = session.state === 'running' && (isPinned ? onUnpin !== undefined : onFollow !== undefined);
+  const isRunning = session.state === 'running';
   const name =
     session.itemCount > 1
       ? t('widgets.gallery.progressSession', {
@@ -158,7 +159,7 @@ const FilmstripLiveThumb = ({
     status,
   ].join(' · ');
   const handleClick = useCallback(() => {
-    if (!canFollow) {
+    if (!isRunning) {
       return;
     }
     if (isPinned) {
@@ -166,7 +167,7 @@ const FilmstripLiveThumb = ({
     } else {
       onFollow?.(session.id);
     }
-  }, [canFollow, isPinned, onFollow, onUnpin, session.id]);
+  }, [isPinned, isRunning, onFollow, onUnpin, session.id]);
   // Keep the followed slot visible and restore preview focus when its thumb disappears.
   const thumbRef = useCallback(
     (node: HTMLElement | null) => {
@@ -187,9 +188,9 @@ const FilmstripLiveThumb = ({
       ref={thumbRef}
       as="button"
       aria-current={isFollowed || undefined}
-      aria-disabled={!canFollow}
+      aria-disabled={!isRunning}
       aria-label={label}
-      aria-pressed={canFollow ? isPinned : undefined}
+      aria-pressed={isRunning ? isPinned : undefined}
       borderColor={isFollowed ? 'accent.solid' : 'border.subtle'}
       borderWidth="2px"
       boxSize={size}
@@ -199,8 +200,8 @@ const FilmstripLiveThumb = ({
       overflow="hidden"
       position="relative"
       rounded="sm"
-      tabIndex={canFollow ? 0 : -1}
-      onClick={canFollow ? handleClick : undefined}
+      tabIndex={isRunning ? 0 : -1}
+      onClick={handleClick}
     >
       <StreamingImageFrame
         fit="cover"
@@ -236,6 +237,8 @@ const FilmstripThumb = memo(function FilmstripThumb({
   onContextMenu?: (item: GalleryItem, x: number, y: number) => void;
   onSelect: (item: GalleryItem) => void;
 }) {
+  const { t } = useTranslation();
+  const isMissing = useIsGalleryImageMissing(item.kind === 'image' ? item.name : null);
   const itemRef = useMemo(() => toGalleryItemRef(item), [item]);
   const dragData = useMemo(() => getGalleryItemDragData([itemRef]), [itemRef]);
   const thumbnailSrc = item.thumbnailUrl || (item.kind === 'image' ? item.fullUrl : null);
@@ -291,7 +294,13 @@ const FilmstripThumb = memo(function FilmstripThumb({
       {...listeners}
       as="button"
       aria-current={isSelected || undefined}
-      aria-label={item.kind === 'video' ? `Video ${item.name}` : item.name}
+      aria-label={
+        item.kind === 'video'
+          ? `Video ${item.name}`
+          : isMissing
+            ? t('widgets.gallery.missingFile.labelled', { label: item.name })
+            : item.name
+      }
       borderColor={isSelected ? 'accent.solid' : 'border.subtle'}
       borderWidth="2px"
       boxSize={size}
@@ -307,7 +316,7 @@ const FilmstripThumb = memo(function FilmstripThumb({
       onContextMenu={onContextMenu ? handleContextMenu : undefined}
     >
       {thumbnailSrc ? (
-        <img alt={item.name} loading="lazy" src={thumbnailSrc} style={FILMSTRIP_IMG_STYLE} />
+        <GalleryThumbnailImage alt={item.name} loading="lazy" style={FILMSTRIP_IMG_STYLE} url={thumbnailSrc} />
       ) : (
         <Box aria-hidden bg="bg.muted" h="full" w="full" />
       )}

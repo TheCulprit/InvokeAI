@@ -38,7 +38,6 @@ vi.mock('@workbench/widgets/preview/livePreviewFollow', () => ({
     follow: vi.fn(),
     pin: vi.fn(),
     showAll: vi.fn(),
-    browse: vi.fn(),
   }),
 }));
 const session = vi.hoisted(() => ({ multiuserEnabled: false }));

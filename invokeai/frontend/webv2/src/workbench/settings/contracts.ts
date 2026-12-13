@@ -33,14 +33,8 @@ export interface ProjectSettings {
   useWatermark?: boolean;
   /** Projects saved before this existed read as `off`, so an upgrade never moves a settled selection. */
   viewerAutoSwitch: ViewerAutoSwitchMode;
-  viewerAutoSwitchLocked?: boolean;
-  canvasAutoSwitchLocked?: boolean;
 }
 
-/**
- * `latest`: each finished result takes the selection.
- * `progress`: follow finished results and live frames. `off`: leave the selection alone unless it is empty.
- */
 export type ViewerAutoSwitchMode = AutoSwitchMode;
 
 export type EffectiveProjectSettings = Required<ProjectSettings>;
@@ -88,6 +82,7 @@ export interface WorkbenchPreferences {
   enableInformationalPopovers: boolean;
   enableModelDescriptions: boolean;
   notifyOnEnqueue: boolean;
+  notifyOnSuccess: boolean;
   exportIncludesWorkspace: boolean;
   installInPlace: boolean;
   preferNumericAttentionStyle: boolean;

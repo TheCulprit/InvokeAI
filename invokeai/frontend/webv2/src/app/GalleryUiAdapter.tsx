@@ -5,7 +5,9 @@ import type { ReactNode } from 'react';
 
 import { getGalleryAutoAddBoardId, getGallerySettings, isLegacyFollowAutoAdd } from '@features/gallery/contracts';
 import { GalleryUiProvider } from '@features/gallery/react';
-import { useAuthSession } from '@features/identity';
+import { useAuthSession, useCapabilities } from '@features/identity';
+import { removeDeletedQueueResultImages } from '@features/queue';
+import { queryClient } from '@platform/query/client';
 import { useMountEffect } from '@platform/react/useMountEffect';
 import { captureAccountScope, isAccountScopeCurrent } from '@platform/state/accountLifecycle';
 import { ApiError } from '@platform/transport/http';
@@ -13,6 +15,7 @@ import { useWorkbenchFocus } from '@workbench/focusRegions';
 import { useProjectLibrarySelector } from '@workbench/projects/library';
 import { getProjectSyncSnapshot } from '@workbench/projects/syncStore';
 import { useExportLibraryProject } from '@workbench/projects/useProjectFileActions';
+import { openGalleryMaintenanceSettings } from '@workbench/settings/settingsDialogStore';
 import {
   areWorkbenchPreferencesReady,
   getWorkbenchPreferences,
@@ -69,18 +72,18 @@ const loadGalleryItemMenu = (ref: GalleryItemRef, item: GalleryItem | undefined,
   import('./GalleryImageActionsBridge').then((module) => module.loadGalleryItemMenu(ref, item, signal));
 
 export const GalleryUiAdapterProvider = ({ children }: { children: ReactNode }) => {
-  const { projectId, projectName, galleryValues, generateValues, liveFollowEnabled } = useWorkbenchSelector(
+  const { projectId, projectName, galleryValues, generateValues } = useWorkbenchSelector(
     ({ activeProject: project, scopedDefaults }) => ({
       projectId: project.id,
       projectName: project.name,
       galleryValues: getGalleryValues(project, scopedDefaults),
       generateValues: getProjectWidgetInstance(project, 'generate')?.state?.values ?? EMPTY_WIDGET_VALUES,
-      liveFollowEnabled: project.settings.viewerAutoSwitch === 'progress',
     })
   );
   const antialiasProgressImages = useWorkbenchPreferenceSelector((preferences) => preferences.antialiasProgressImages);
   const livePreview = useLivePreviewFollow();
   const boardSharing = useAuthSession().multiuserEnabled;
+  const { canManageAppConfig } = useCapabilities();
   const { gallery, notifications, widgets } = useWorkbenchCommands();
   const notify = useNotify();
   const { i18n, t } = useTranslation();
@@ -126,24 +129,20 @@ export const GalleryUiAdapterProvider = ({ children }: { children: ReactNode }) 
       exportProject,
       gallery: {
         ...gallery,
-        selectItem: (item, selectionPage) => {
-          livePreview.browse();
-          return selectionPage === undefined
-            ? gallery.selectItem(item)
-            : gallery.selectItem(item, undefined, selectionPage);
+        reconcileDeletedBoardOutcome: (outcome) => {
+          gallery.reconcileDeletedBoardOutcome(outcome);
+          removeDeletedQueueResultImages(queryClient, outcome.deletedImageNames);
         },
-        setItemMultiSelection: (itemKeys, primaryItem, selectionPage) => {
-          livePreview.browse();
-          return selectionPage === undefined
+        selectItem: (item, selectionPage) =>
+          selectionPage === undefined ? gallery.selectItem(item) : gallery.selectItem(item, undefined, selectionPage),
+        setItemMultiSelection: (itemKeys, primaryItem, selectionPage) =>
+          selectionPage === undefined
             ? gallery.setItemMultiSelection(itemKeys, primaryItem)
-            : gallery.setItemMultiSelection(itemKeys, primaryItem, undefined, selectionPage);
-        },
-        toggleItemSelection: (item, nextPrimaryItem, selectionPage) => {
-          livePreview.browse();
-          return selectionPage === undefined
+            : gallery.setItemMultiSelection(itemKeys, primaryItem, undefined, selectionPage),
+        toggleItemSelection: (item, nextPrimaryItem, selectionPage) =>
+          selectionPage === undefined
             ? gallery.toggleItemSelection(item, nextPrimaryItem)
-            : gallery.toggleItemSelection(item, nextPrimaryItem, undefined, selectionPage);
-        },
+            : gallery.toggleItemSelection(item, nextPrimaryItem, undefined, selectionPage),
         updateSettings: (settings, targetProjectId) => {
           if (!isAccountScopeCurrent(accountScope)) {
             return;
@@ -202,7 +201,7 @@ export const GalleryUiAdapterProvider = ({ children }: { children: ReactNode }) 
       },
       ItemActionsProvider: GalleryItemActionsAdapter,
       ImageContextMenu: GalleryImageContextMenu,
-      liveFollowEnabled,
+      liveFollowEnabled: livePreview.followsLive,
       progressSessions: livePreview.gallerySessions,
       pinnedProgressSessionId: livePreview.pinnedSessionId,
       followedProgressSessionId: livePreview.followedSessionId,
@@ -210,13 +209,16 @@ export const GalleryUiAdapterProvider = ({ children }: { children: ReactNode }) 
         if (!isAccountScopeCurrent(accountScope) || !queries.isActiveProject(projectId)) {
           return;
         }
-        const project = queries.getSnapshot().activeProject;
         livePreview.follow(sessionId);
         if (!revealPreview) {
           return;
         }
         // Reveal Preview where it already is; the default open would pull it into the center over the Gallery.
-        const revealed = revealPlacedWidget({ project, typeId: 'preview', widgets });
+        const revealed = revealPlacedWidget({
+          project: queries.getSnapshot().activeProject,
+          typeId: 'preview',
+          widgets,
+        });
         if (!revealed) {
           openWorkbenchWidget('preview');
         } else if (revealed.kind === 'floating') {
@@ -230,6 +232,7 @@ export const GalleryUiAdapterProvider = ({ children }: { children: ReactNode }) 
         reportError: notifications.reportError,
         undoable: (title, notice) => notify.undoable(title, { ...notice, projectId }),
       },
+      openGalleryMaintenance: canManageAppConfig ? openGalleryMaintenanceSettings : null,
       openItemContextMenu,
       projectId,
       projectName,
@@ -252,13 +255,13 @@ export const GalleryUiAdapterProvider = ({ children }: { children: ReactNode }) 
       accountScope,
       antialiasProgressImages,
       boardSharing,
+      canManageAppConfig,
       exportProject,
       focusFloating,
       focusRegion,
       gallery,
       galleryValues,
       generateValues,
-      liveFollowEnabled,
       livePreview,
       notifications,
       notify,

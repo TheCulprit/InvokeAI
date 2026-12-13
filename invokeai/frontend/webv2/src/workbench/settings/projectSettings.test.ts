@@ -31,20 +31,6 @@ describe('normalizeProjectSettings', () => {
     expect(normalizeProjectSettings({ viewerAutoSwitch: 'always' as unknown as 'off' }).viewerAutoSwitch).toBe('off');
   });
 
-  it('migrates the old locked mode and keeps the two locks independent', () => {
-    expect(normalizeProjectSettings({ viewerAutoSwitch: 'latest-locked' })).toEqual({
-      viewerAutoSwitch: 'latest',
-      viewerAutoSwitchLocked: true,
-    });
-    expect(normalizeProjectSettings({ viewerAutoSwitch: 'latest-locked', viewerAutoSwitchLocked: false })).toEqual({
-      viewerAutoSwitch: 'latest',
-      viewerAutoSwitchLocked: false,
-    });
-    expect(
-      normalizeProjectSettings({ viewerAutoSwitch: 'off', viewerAutoSwitchLocked: true, canvasAutoSwitchLocked: false })
-    ).toEqual({ viewerAutoSwitch: 'off', viewerAutoSwitchLocked: true, canvasAutoSwitchLocked: false });
-  });
-
   it('starts new projects on In progress', () => {
     expect(normalizeProjectSettings(BUILT_IN_PROJECT_SETTINGS).viewerAutoSwitch).toBe('progress');
   });
@@ -86,16 +72,12 @@ describe('getEffectiveProjectSettings', () => {
       useNsfwChecker: false,
       useWatermark: false,
       viewerAutoSwitch: 'latest',
-      viewerAutoSwitchLocked: false,
-      canvasAutoSwitchLocked: false,
     });
     expect(getEffectiveProjectSettings(settings, undefined)).toEqual({
       useCpuNoise: true,
       useNsfwChecker: false,
       useWatermark: false,
       viewerAutoSwitch: 'latest',
-      viewerAutoSwitchLocked: false,
-      canvasAutoSwitchLocked: false,
     });
   });
 

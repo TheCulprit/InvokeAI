@@ -138,7 +138,7 @@ const GalleryProgressGrid = ({
   offsetTopPx: number;
   pinnedSessionId: string | null;
   liveFollowEnabled: boolean;
-  onFollow?: (id: string, options: { revealPreview: boolean }) => void;
+  onFollow(id: string, options: { revealPreview: boolean }): void;
   restoreFocus(): void;
 }) => {
   const { columns, tileSize, headerHeight, paddingBottom, rowCount, rowHeight } = layout;
@@ -214,7 +214,7 @@ const GalleryProgressTile = ({
   size: number;
   fit: GalleryThumbnailFit;
   selected: boolean;
-  onFollow?: (id: string, options: { revealPreview: boolean }) => void;
+  onFollow(id: string, options: { revealPreview: boolean }): void;
   restoreFocus(): void;
 }) => {
   const { t } = useTranslation();
@@ -238,10 +238,9 @@ const GalleryProgressTile = ({
         : percentage !== null
           ? `${percentage}%`
           : progress?.message || t('widgets.gallery.progressPreparing');
-  const canFollow = session.state === 'running' && onFollow !== undefined;
   const follow = useCallback(() => {
     if (session.state === 'running') {
-      onFollow?.(session.id, { revealPreview: true });
+      onFollow(session.id, { revealPreview: true });
     }
   }, [onFollow, session.id, session.state]);
   const buttonRef = useCallback(
@@ -268,9 +267,9 @@ const GalleryProgressTile = ({
         type="button"
         aria-label={`${label} · ${status}`}
         aria-pressed={isShownSelected}
-        aria-disabled={!canFollow}
+        aria-disabled={session.state !== 'running'}
         data-gallery-session-id={session.id}
-        tabIndex={canFollow ? 0 : -1}
+        tabIndex={session.state === 'running' ? 0 : -1}
         alignItems="center"
         aspectRatio={1}
         css={PROGRESS_CELL_CSS}
@@ -283,7 +282,7 @@ const GalleryProgressTile = ({
         position="relative"
         transition="background-color var(--wb-motion-duration-fast) ease"
         w={`${size}px`}
-        onClick={canFollow ? follow : undefined}
+        onClick={follow}
       >
         <GalleryTileMedia
           fit={mediaRatio === null ? 'square' : fit}

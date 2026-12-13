@@ -85,13 +85,11 @@ export interface WorkbenchState {
   canvasStagingFollow?: Readonly<
     Record<
       string,
-      {
-        readonly framedSlotIds: readonly string[];
-        readonly pinnedSlotId: string | null;
-        readonly browsedSlotId?: string | null;
-      }
+      { readonly framedSlotIds: readonly string[]; readonly held: boolean; readonly pinnedSlotId: string | null }
     >
   >;
+  /** Transient like `canvasStagingFollow`: projects whose Preview Auto-switch a picked result holds. */
+  heldPreviewProjectIds?: readonly string[];
 }
 
 export interface BackendConnectionState {

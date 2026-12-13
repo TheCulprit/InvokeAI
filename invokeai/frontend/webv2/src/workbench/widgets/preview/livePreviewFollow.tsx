@@ -5,41 +5,45 @@ import {
   getAutoSwitchFollowedLive,
   getQueueActiveSessions,
   getQueueProgressSessions,
+  isAutoSwitchFollowingLive,
   isAutoSwitchPinHeld,
   isGalleryProgressItem,
   pickAutoSwitch,
 } from '@features/queue/contracts';
 import { useActiveProgressTargets, useFollowedProgressTargets, useFramedProgressTargets } from '@features/queue/react';
-import { useActiveProjectSelector, useWorkbenchCommands } from '@workbench/WorkbenchContext';
+import { useActiveProjectSelector, useWorkbenchCommands, useWorkbenchSelector } from '@workbench/WorkbenchContext';
 import { createContext, use, useMemo, useState } from 'react';
 
 interface LivePreviewFollow {
   sessions: QueueActiveSession[];
   gallerySessions: QueueProgressSession[];
   pinnedSessionId: string | null;
+  /** A picked result holds Auto-switch until the next Invoke to the gallery or a mode chosen (`pickAutoSwitch`). */
+  held: boolean;
+  /** In progress and not held: generating sessions show, and the gallery's progress tiles read as followed. */
+  followsLive: boolean;
   /** The session Auto-switch shows (`getAutoSwitchFollowedLive`); else null, and the Preview keeps the selected result. */
   followedSessionId: string | null;
   /** The newest running session without a frame while none is followed: what Preview waits for. */
   startingSession: QueueActiveSession | null;
-  /** Follows a chosen live tile; an unlocked mode changes to In progress. */
+  /** Sets Auto-switch to In progress and pins `sessionId`: a tile click, or an arrow step onto a tile. */
   follow(sessionId: string): void;
   pin(sessionId: string): void;
   showAll(): void;
-  browse(): void;
 }
 
 const LivePreviewFollowContext = createContext<LivePreviewFollow | null>(null);
 
 /** Owned by the mounted Workbench, never persisted with project documents. */
 export const LivePreviewFollowProvider = ({ children }: { children: ReactNode }) => {
-  const { projectId, items, mode, locked } = useActiveProjectSelector((project) => ({
+  const { projectId, items, mode } = useActiveProjectSelector((project) => ({
     projectId: project.id,
     items: project.queue.items,
     mode: project.settings.viewerAutoSwitch,
-    locked: project.settings.viewerAutoSwitchLocked === true,
   }));
+  const held = useWorkbenchSelector((snapshot) => snapshot.activeAutoSwitchHolds.gallery);
   // Live frames show only on In progress; Newest switches to finished results alone.
-  const enabled = mode === 'progress';
+  const enabled = isAutoSwitchFollowingLive(mode, held);
   const running = useActiveProgressTargets();
   const followed = useFollowedProgressTargets();
   const framed = useFramedProgressTargets();
@@ -51,44 +55,23 @@ export const LivePreviewFollowProvider = ({ children }: { children: ReactNode })
     () => getQueueProgressSessions(items.filter(isGalleryProgressItem), sessions),
     [items, sessions]
   );
-  const generationEvents = useMemo(
-    () =>
-      new Set([
-        ...sessions.filter((session) => session.hasOwnFrame).map((session) => `frame:${session.id}`),
-        ...items
-          .filter(isGalleryProgressItem)
-          .flatMap((item) => (item.completedBackendItemIds ?? []).map((id) => `result:${item.id}:${id}`)),
-      ]),
-    [items, sessions]
-  );
-  const [selection, setSelection] = useState({
+  const [selection, setSelection] = useState<{ projectId: string; sessionId: string | null }>({
     projectId,
-    sessionId: null as string | null,
-    browsing: false,
-    manual: false,
-    generationEvents,
+    sessionId: null,
   });
   const isStale =
     selection.projectId !== projectId ||
-    ((selection.browsing || selection.manual) &&
-      [...generationEvents].some((event) => !selection.generationEvents.has(event))) ||
-    (selection.sessionId !== null &&
-      (selection.manual
-        ? !sessions.some((session) => session.id === selection.sessionId)
-        : !enabled || !isAutoSwitchPinHeld(sessions, selection.sessionId)));
-  if (isStale) {
-    setSelection({ projectId, sessionId: null, browsing: false, manual: false, generationEvents });
+    !enabled ||
+    (selection.sessionId !== null && !isAutoSwitchPinHeld(sessions, selection.sessionId));
+  if (isStale && (selection.sessionId !== null || selection.projectId !== projectId)) {
+    setSelection({ projectId, sessionId: null });
   }
-  const current = isStale ? null : selection;
-  const pinnedSessionId = current?.sessionId ?? null;
-  const followedSession = current?.browsing
-    ? null
-    : current?.manual && pinnedSessionId
-      ? (sessions.find((session) => session.id === pinnedSessionId) ?? null)
-      : getAutoSwitchFollowedLive(mode, sessions, pinnedSessionId);
+  const pinnedSessionId = isStale ? null : selection.sessionId;
+  // Sessions are in backend start order, so the newest running one is followed, not the one whose frame came last.
+  const followedSession = getAutoSwitchFollowedLive(mode, held, sessions, pinnedSessionId);
   const followedSessionId = followedSession?.id ?? null;
   const startingSession =
-    !current?.browsing && enabled && followedSession?.state !== 'running'
+    enabled && followedSession?.state !== 'running'
       ? (sessions.filter((session) => session.state === 'running' && !session.hasOwnFrame).at(-1) ?? null)
       : null;
   const { account } = useWorkbenchCommands();
@@ -97,32 +80,28 @@ export const LivePreviewFollowProvider = ({ children }: { children: ReactNode })
       sessions,
       gallerySessions,
       pinnedSessionId,
+      held,
+      followsLive: enabled,
       followedSessionId,
       startingSession,
       follow: (sessionId) => {
-        const { mode: nextMode, pinnedId } = pickAutoSwitch({ id: sessionId, kind: 'live' });
-        if (!locked) {
-          account.updateProjectPreferences({ viewerAutoSwitch: nextMode });
-        }
-        setSelection({ projectId, sessionId: pinnedId, browsing: false, manual: locked, generationEvents });
+        const { mode: nextMode, pinnedId } = pickAutoSwitch(mode, { id: sessionId, kind: 'live' });
+        account.updateProjectPreferences({ viewerAutoSwitch: nextMode });
+        setSelection({ projectId, sessionId: pinnedId });
       },
-      pin: (sessionId) => setSelection({ projectId, sessionId, browsing: false, manual: locked, generationEvents }),
-      showAll: () => setSelection({ projectId, sessionId: null, browsing: false, manual: false, generationEvents }),
-      browse: () => {
-        if (locked) {
-          setSelection({ projectId, sessionId: null, browsing: true, manual: false, generationEvents });
-        }
-      },
+      pin: (sessionId) => setSelection({ projectId, sessionId }),
+      showAll: () => setSelection({ projectId, sessionId: null }),
     }),
     [
       account,
-      generationEvents,
-      locked,
-      sessions,
-      gallerySessions,
+      enabled,
       followedSessionId,
+      gallerySessions,
+      held,
+      mode,
       pinnedSessionId,
       projectId,
+      sessions,
       startingSession,
     ]
   );

@@ -47,11 +47,12 @@ vi.mock('@workbench/widgets/preview/livePreviewFollow', () => ({
     sessions: [],
     gallerySessions: [],
     pinnedSessionId: null,
+    held: false,
+    followsLive: true,
     followedSessionId: 'run:1',
     follow: livePreviewFollow,
     pin: vi.fn(),
     showAll: vi.fn(),
-    browse: vi.fn(),
   }),
 }));
 vi.mock('@workbench/projects/useProjectFileActions', () => ({ useExportLibraryProject: () => noop }));
@@ -106,11 +107,11 @@ describe('Gallery live-follow adapter', () => {
     const galleryView = center.instanceIds.find((id) => id !== previewId())!;
     store.commands.widgets.select({ region: 'center', widgetId: galleryView });
 
-    owner.followProgressSession!('run:2', { revealPreview: false });
+    owner.followProgressSession('run:2', { revealPreview: false });
     expect(livePreviewFollow).toHaveBeenCalledExactlyOnceWith('run:2');
     expect(activeProject().widgetRegions.center.activeInstanceId).toBe(galleryView);
 
-    owner.followProgressSession!('run:2', { revealPreview: true });
+    owner.followProgressSession('run:2', { revealPreview: true });
     expect(activeProject().widgetRegions.center.activeInstanceId).toBe(previewId());
   });
 
@@ -125,7 +126,7 @@ describe('Gallery live-follow adapter', () => {
     expect(before.center).toEqual({ active: galleryView, ids: [galleryView] });
     expect(before.right.active).toBe(otherRailTab);
 
-    renderAdapter().followProgressSession!('run:2', { revealPreview: true });
+    renderAdapter().followProgressSession('run:2', { revealPreview: true });
 
     expect(regionSummary()).toEqual({
       ...before,
@@ -141,7 +142,7 @@ describe('Gallery live-follow adapter', () => {
     store.commands.widgets.setFloatingMode(preview, 'shaded');
     const before = regionSummary();
 
-    renderAdapter().followProgressSession!('run:2', { revealPreview: true });
+    renderAdapter().followProgressSession('run:2', { revealPreview: true });
 
     expect(activeProject().floatingWidgets?.[preview]?.mode).toBe('windowed');
     expect(regionSummary()).toEqual(before);
@@ -158,37 +159,16 @@ describe('Gallery live-follow adapter', () => {
       false
     );
 
-    renderAdapter().followProgressSession!('run:2', { revealPreview: true });
+    renderAdapter().followProgressSession('run:2', { revealPreview: true });
 
     expect(activeProject().widgetRegions.center.activeInstanceId).toBe(previewId());
-  });
-
-  it('shows live frames in the Gallery only while Auto-switch is In progress', () => {
-    const modes = (['progress', 'latest', 'off'] as const).map((mode) => {
-      store.commands.account.updateProjectPreferences({ viewerAutoSwitch: mode });
-      return renderAdapter().liveFollowEnabled;
-    });
-
-    expect(modes).toEqual([true, false, false]);
-  });
-
-  it('keeps live navigation available while Newest is locked', () => {
-    const galleryView = activeProject().widgetRegions.center.instanceIds.find((id) => id !== previewId())!;
-    store.commands.widgets.select({ region: 'center', widgetId: galleryView });
-    store.commands.account.updateProjectPreferences({ viewerAutoSwitch: 'latest', viewerAutoSwitchLocked: true });
-
-    renderAdapter().followProgressSession!('run:2', { revealPreview: true });
-
-    expect(livePreviewFollow).toHaveBeenCalledWith('run:2');
-    expect(activeProject().widgetRegions.center.activeInstanceId).toBe(previewId());
-    expect(activeProject().settings).toMatchObject({ viewerAutoSwitch: 'latest', viewerAutoSwitchLocked: true });
   });
 
   it('ignores a follow retained across an account change', () => {
     const owner = renderAdapter();
 
     accountLifecycle.activate('gallery-adapter-test');
-    owner.followProgressSession!('run:2', { revealPreview: true });
+    owner.followProgressSession('run:2', { revealPreview: true });
     expect(livePreviewFollow).not.toHaveBeenCalled();
   });
 });

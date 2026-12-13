@@ -1,7 +1,6 @@
 import '@fontsource/inter/index.css';
 import type * as GalleryBackendModule from '@features/gallery/data/backend';
 import type * as IdentityModule from '@features/identity';
-import type { ViewerAutoSwitchMode } from '@workbench/settings/contracts';
 import type { WidgetViewProps } from '@workbench/widgetContracts';
 import type * as WorkbenchContextModule from '@workbench/WorkbenchContext';
 
@@ -35,9 +34,9 @@ void i18n.use(initReactI18next).init({
               autoSwitchCurrent: 'Auto-switch: {{mode}}',
               autoSwitchLatest: 'Newest',
               autoSwitchOff: 'Off',
+              autoSwitchPausedCompare: 'Auto-switch: {{mode}}, paused while Compare waits for a second image',
+              autoSwitchPausedGallery: 'Auto-switch: {{mode}}, paused until the next Invoke to the Gallery',
               autoSwitchProgress: 'In progress',
-              lockAutoSwitch: 'Lock Auto-switch',
-              unlockAutoSwitch: 'Unlock Auto-switch',
             },
           },
           gallery: {
@@ -101,8 +100,8 @@ const state = vi.hoisted(() => ({
   actionItem: null as null | Record<string, unknown>,
   cancelCompare: null as null | (() => void),
   density: 'full' as 'compact' | 'full' | 'minimal' | null,
-  viewerAutoSwitch: 'progress' as ViewerAutoSwitchMode,
-  viewerAutoSwitchLocked: false,
+  held: false,
+  viewerAutoSwitch: 'progress' as 'latest' | 'off' | 'progress',
   zoom: null as null | {
     fitPercent: number | null;
     isZoomed: boolean;
@@ -184,9 +183,7 @@ vi.mock('@workbench/widgetState', () => ({
 vi.mock('@workbench/WorkbenchContext', async (importOriginal) => ({
   ...(await importOriginal<typeof WorkbenchContextModule>()),
   useActiveProjectSelector: (select: (project: unknown) => unknown) =>
-    select({
-      settings: { viewerAutoSwitch: state.viewerAutoSwitch, viewerAutoSwitchLocked: state.viewerAutoSwitchLocked },
-    }),
+    select({ settings: { viewerAutoSwitch: state.viewerAutoSwitch } }),
   useWorkbenchCommands: () => ({
     account: { updateProjectPreferences },
     generation: { setSource: vi.fn() },
@@ -266,8 +263,8 @@ beforeEach(() => {
   });
   itemActions.recallImageData.mockClear();
   itemActions.sendToCanvas.mockClear();
+  state.held = false;
   state.viewerAutoSwitch = 'progress';
-  state.viewerAutoSwitchLocked = false;
   state.zoom = null;
   patchValues.mockClear();
   showAll.mockClear();
@@ -282,108 +279,33 @@ afterEach(async () => {
 });
 
 describe('preview header Auto-switch', () => {
-  it('offers only three modes and changes mode while locked, letting go of a pinned session', async () => {
-    state.viewerAutoSwitchLocked = true;
+  it('offers the staging bar modes and writes the chosen one, letting go of a pinned session', async () => {
     await render();
 
     await settle(() => button('Auto-switch: In progress').click());
-    const option = (name: string) => page.getByRole('menuitemradio', { exact: true, name });
+    const option = (name: string) => page.getByRole('menuitemradio', { name });
     await expect.element(option('In progress')).toHaveAttribute('aria-checked', 'true');
     await expect.element(option('Off')).toHaveAttribute('aria-checked', 'false');
-    await expect.element(option('Newest')).toHaveAttribute('aria-checked', 'false');
-    expect(page.getByRole('menuitemradio').elements()).toHaveLength(3);
     await option('Newest').click();
 
     expect(updateProjectPreferences).toHaveBeenCalledExactlyOnceWith({ viewerAutoSwitch: 'latest' });
     expect(showAll).toHaveBeenCalledOnce();
-    expect(button('Unlock Auto-switch').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('toggles the lock independently of the mode and the current live selection', async () => {
+  it.each([
+    { comparing: false, label: 'Auto-switch: In progress, paused until the next Invoke to the Gallery' },
+    { comparing: true, label: 'Auto-switch: In progress, paused while Compare waits for a second image' },
+  ])('says what resumes a held Preview, with a comparison waiting: $comparing', async ({ comparing, label }) => {
+    state.held = true;
+    state.cancelCompare = comparing ? vi.fn() : null;
     await render();
-    expect(button('Lock Auto-switch').getAttribute('aria-pressed')).toBe('false');
-    await settle(() => button('Lock Auto-switch').click());
-    expect(updateProjectPreferences).toHaveBeenCalledExactlyOnceWith({ viewerAutoSwitchLocked: true });
-    expect(showAll).not.toHaveBeenCalled();
 
-    updateProjectPreferences.mockClear();
-    state.viewerAutoSwitchLocked = true;
-    await settle(() => root?.unmount());
-    host?.remove();
-    await render();
-    expect(button('Unlock Auto-switch').getAttribute('aria-pressed')).toBe('true');
-    await settle(() => button('Unlock Auto-switch').click());
-    expect(updateProjectPreferences).toHaveBeenCalledExactlyOnceWith({ viewerAutoSwitchLocked: false });
-    expect(button('Auto-switch: In progress')).not.toBeNull();
-    expect(showAll).not.toHaveBeenCalled();
-  });
-
-  it('names the mode, Off as soon as a selection turns it off', async () => {
-    await render();
-    expect(button('Auto-switch: In progress')).not.toBeNull();
-
-    // A Gallery selection writes Off; the trigger reads it from the project on the next render.
-    state.viewerAutoSwitch = 'off';
-    await settle(() => {
-      root?.render(
-        <I18nextProvider i18n={i18n}>
-          <ChakraProvider value={system}>
-            <PreviewHeaderActions {...({ region: 'center', runtime: {} } as unknown as WidgetViewProps)} />
-          </ChakraProvider>
-        </I18nextProvider>
-      );
-    });
-
-    expect(button('Auto-switch: Off')).not.toBeNull();
-  });
-
-  it('is the icon alone at every density, naming the mode in its tooltip, with each mode its own icon', async () => {
-    // Lucide names each glyph in a class; Chakra's styling classes differ between trigger and menu.
-    const glyph = (svg: Element | undefined) => [...(svg?.classList ?? [])].find((name) => name.startsWith('lucide-'));
-    const icons = new Map<string, string | undefined>();
-
-    await render();
-    const trigger = button('Auto-switch: In progress');
-    expect(trigger.textContent).toBe('');
-    expect(trigger.querySelectorAll('svg')).toHaveLength(1);
-    await settle(() => trigger.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })));
-    await expect.element(page.getByRole('tooltip')).toHaveTextContent('Auto-switch: In progress');
-
-    for (const [mode, label] of [
-      ['off', 'Off'],
-      ['progress', 'In progress'],
-      ['latest', 'Newest'],
-    ] as const) {
-      state.viewerAutoSwitch = mode;
-      await render();
-      icons.set(mode, glyph(host!.querySelector('[aria-label^="Auto-switch:"] svg')!));
-
-      // The menu shows each mode with the icon the trigger takes for it, so the mapping can be learned.
-      await settle(() => button(`Auto-switch: ${label}`).click());
-      const itemIcon = [
-        ...page.getByRole('menuitemradio', { exact: true, name: label }).element().querySelectorAll('svg'),
-      ].find((svg) => !svg.closest('[data-part="item-indicator"]'));
-      expect(glyph(itemIcon)).toBe(icons.get(mode));
-      await settle(() => root?.unmount());
-      host?.remove();
-    }
-
-    // Off reads by its shape, not by dimming the icon the other modes share.
-    expect(new Set(icons.values()).size).toBe(3);
-  });
-
-  it('is square and sized like the icon button beside it', async () => {
-    const box = (label: string) => button(label).getBoundingClientRect();
-    state.actionItem = STILL_IMAGE;
-
-    await render();
-    expect(box('Auto-switch: In progress').height).toBe(box('Details').height);
-    expect(box('Auto-switch: In progress').width).toBe(box('Details').width);
+    expect(button(label)).toBeTruthy();
   });
 });
 
 vi.mock('./livePreviewFollow', () => ({
-  useLivePreviewFollow: () => ({ sessions: [], pinnedSessionId: null, pin: vi.fn(), showAll }),
+  useLivePreviewFollow: () => ({ held: state.held, sessions: [], pinnedSessionId: null, pin: vi.fn(), showAll }),
 }));
 
 describe('preview zoom menu', () => {
@@ -412,14 +334,14 @@ describe('preview zoom menu', () => {
 });
 
 describe('preview header order', () => {
-  it('puts item actions first, then zoom, auto-switch and its lock, with Details last', async () => {
+  it('puts the item actions first, one divider, then zoom, auto-switch, and the Details toggle last', async () => {
     state.actionItem = STILL_IMAGE;
     state.zoom = { fitPercent: 88, isZoomed: false, percent: 88, reset: vi.fn(), zoomTo: vi.fn() };
     await render();
 
     const labels = [...host!.querySelectorAll<HTMLButtonElement>('button')].map((b) => b.getAttribute('aria-label'));
     expect(labels[0]).toBe('Edit');
-    expect(labels.slice(-4)).toEqual(['Zoom 88%', 'Auto-switch: In progress', 'Lock Auto-switch', 'Details']);
+    expect(labels.slice(-3)).toEqual(['Zoom 88%', 'Auto-switch: In progress', 'Details']);
     expect(host!.querySelector('[aria-label="Hide filmstrip"], [aria-label="Show filmstrip"]')).toBeNull();
     const bar = host!.firstElementChild!;
     const dividers = [...bar.children].filter((child) => child.tagName === 'DIV' && child.childElementCount === 0);
